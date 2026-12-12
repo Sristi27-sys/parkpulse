@@ -10,6 +10,11 @@ public interface SpaceRepository extends JpaRepository<Space, Long> {
     @Query("select s from Space s where s.level.id = :levelId order by s.code")
     List<Space> findByLevelIdOrderByCode(@Param("levelId") Long levelId);
 
+    @Query("select s.id from Space s where s.status = :status")
+    List<Long> findIdsByStatus(@Param("status") SpaceStatus status);
+
+    long countByStatus(SpaceStatus status);
+
     /** Number of spaces per (level, status) for one garage; statuses with no spaces are absent. */
     @Query("""
             select s.level.id as levelId, s.status as status, count(s) as total
