@@ -1,0 +1,24 @@
+# Render Blueprint for the API (New > Blueprint > pick this repo).
+# Free plan: 512 MB RAM, sleeps after 15 minutes idle and takes about a minute to wake.
+# The frontend handles that with demo mode, so the GitHub Pages link always works.
+services:
+  - type: web
+    name: parkpulse-api
+    runtime: docker
+    plan: free
+    region: singapore # closest Render region to Noida; cannot be changed after creation
+    branch: main
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /api/actuator/health
+    autoDeployTrigger: commit # deploy on every push to main
+    envVars:
+      # Values are entered in the Render dashboard, never committed.
+      - key: SPRING_DATASOURCE_URL # jdbc:postgresql://<neon-host>/parkpulse?sslmode=require
+        sync: false
+      - key: SPRING_DATASOURCE_USERNAME
+        sync: false
+      - key: SPRING_DATASOURCE_PASSWORD
+        sync: false
+      - key: APP_CORS_ALLOWED_ORIGINS # https://sristi27-sys.github.io,http://localhost:5173
+        sync: false
