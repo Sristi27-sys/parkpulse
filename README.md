@@ -71,8 +71,14 @@ flowchart LR
     Cache -. "fallback" .-> Demo
 ```
 
-More diagrams (event sequence, double-booking race, demo-mode states, data model) are in
-[docs/architecture.md](docs/architecture.md).
+### Documentation
+
+| Guide | What's in it |
+|---|---|
+| [Architecture](docs/architecture.md) | Diagrams of the deployment, the API's layers, the real-time event sequence, the double-booking race, demo-mode states and the data model |
+| [Deployment](docs/deployment.md) | Step by step for Neon, Render and GitHub Pages, the repository variables, and troubleshooting |
+| [Contributing](CONTRIBUTING.md) | Repository layout, running and testing locally (with or without Docker), conventions |
+| [Wiki](https://github.com/Sristi27-sys/parkpulse/wiki) | The same guides for browsing on GitHub |
 
 ## Tech stack
 
@@ -195,6 +201,8 @@ cd frontend && npm test          # 54 tests (Vitest + Testing Library)
 | Frontend → GitHub Pages | `.github/workflows/frontend.yml` lints, tests and builds on every push, and deploys `frontend/dist` from `main`. Repository variables `VITE_API_URL` and `VITE_WS_URL` point it at the API. |
 | API → Render | `render.yaml` blueprint: free Docker web service, health check `/api/actuator/health`, auto-deploy on push to `main`. Secrets are entered in the Render dashboard. |
 | Database → Neon | Free PostgreSQL. Flyway creates and seeds it on first start. |
+
+Step-by-step setup and troubleshooting are in **[docs/deployment.md](docs/deployment.md)**.
 
 The JVM is sized for Render's 512 MB (`-XX:MaxRAMPercentage=75 -XX:+UseSerialGC`) and Hikari is
 capped at 5 connections for Neon's free tier.
