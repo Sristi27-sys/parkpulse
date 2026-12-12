@@ -18,6 +18,7 @@ import type {
   CreateReservation,
   Garage,
   GarageStats,
+  MonthTakings,
   GarageSummary,
   HourlyOccupancy,
   Level,
@@ -99,6 +100,14 @@ export const parkpulseApi = createApi({
     /** Admin only. Refreshed by polling and whenever a booking changes. */
     getAdminStats: build.query<GarageStats, number>({
       query: (garageId) => `/api/admin/garages/${garageId}/stats`,
+      providesTags: ['Reservations'],
+    }),
+    /** Admin only. Payments are kept for good, so any past month can be read. */
+    getAdminTakings: build.query<MonthTakings, { garageId: number; month: string }>({
+      query: ({ garageId, month }) => ({
+        url: `/api/admin/garages/${garageId}/takings`,
+        params: { month },
+      }),
       providesTags: ['Reservations'],
     }),
     updateRates: build.mutation<Rate[], { garageId: number; rates: Rate[] }>({
@@ -203,6 +212,7 @@ export const {
   useGetGaragesQuery,
   useGetRatesQuery,
   useGetAdminStatsQuery,
+  useGetAdminTakingsQuery,
   useUpdateRatesMutation,
   useGetLevelsQuery,
   useGetSpacesQuery,

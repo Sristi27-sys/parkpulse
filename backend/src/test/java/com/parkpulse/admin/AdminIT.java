@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.parkpulse.support.PostgresIntegrationTest;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
@@ -20,7 +23,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 
-/** The admin API: only an admin token gets in; rates change new quotes; stats count the day. */
+/** The admin API: only an admin token gets in; rates change new quotes; stats count the day and month. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @TestPropertySource(properties = {
         "app.security.admin-email=Admin@Test.dev",
@@ -110,6 +113,55 @@ class AdminIT extends PostgresIntegrationTest {
         assertThat(stats.get("activeHolds").asLong()).isEqualTo(1);
         assertThat(stats.get("paidToday").asLong()).isEqualTo(1);
         assertThat(stats.get("revenuePaiseToday").asLong()).isEqualTo(paid.get("amountPaise").asLong());
+    }
+
+    @Test
+    void takingsAreKeptForEveryMonth() {
+        long kept = bookAndPay("HR26AB0001");
+        long lastMonth = bookAndPay("HR26AB0002");
+        long refunded = bookAndPay("HR26AB0003");
+        jdbc.update("update reservation set paid_at = paid_at - interval '1 month' where id = ?", lastMonth);
+        jdbc.update("update reservation set payment_status = 'REFUNDED' where id = ?", refunded);
+        long keptAmount = jdbc.queryForObject("select amount_paise from reservation where id = ?", Long.class, kept);
+        LocalDate keptDay = jdbc.queryForObject(
+                "select (paid_at at time zone 'Asia/Kolkata')::date from reservation where id = ?",
+                LocalDate.class, kept);
+
+        JsonNode month = get("/api/admin/garages/2/takings", admin).getBody();
+
+        YearMonth thisMonth = YearMonth.now(ZoneId.of("Asia/Kolkata"));
+        assertThat(month.get("month").asText()).isEqualTo(thisMonth.toString());
+        assertThat(month.get("paid").asLong()).isEqualTo(1);
+        assertThat(month.get("revenuePaise").asLong()).isEqualTo(keptAmount);
+        assertThat(month.get("days")).hasSize(thisMonth.lengthOfMonth());
+        assertThat(month.get("days")).filteredOn(d -> d.get("paid").asLong() > 0).singleElement()
+                .satisfies(d -> assertThat(d.get("date").asText()).isEqualTo(keptDay.toString()));
+
+        JsonNode previous = get("/api/admin/garages/2/takings?month=" + YearMonth.from(keptDay).minusMonths(1),
+                admin).getBody();
+        assertThat(previous.get("paid").asLong()).isEqualTo(1);
+        assertThat(get("/api/admin/garages/1/takings", admin).getBody().get("paid").asLong()).isZero();
+    }
+
+    @Test
+    void rejectsABadOrFutureMonth() {
+        assertThat(get("/api/admin/garages/2/takings?month=December", admin).getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+        String nextMonth = YearMonth.now(ZoneId.of("Asia/Kolkata")).plusMonths(1).toString();
+        assertThat(get("/api/admin/garages/2/takings?month=" + nextMonth, admin).getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(get("/api/admin/garages/2/takings", null).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    private long bookAndPay(String plate) {
+        long space = jdbc.queryForObject("""
+                select s.id from space s join level l on l.id = s.level_id
+                where l.garage_id = 2 and s.status = 'FREE' order by s.id limit 1""", Long.class);
+        long id = rest.postForEntity("/api/reservations",
+                Map.of("spaceId", space, "driverName", "Asha", "plate", plate, "minutes", 60),
+                JsonNode.class).getBody().get("id").asLong();
+        rest.postForEntity("/api/reservations/" + id + "/pay", Map.of("method", "UPI"), JsonNode.class);
+        return id;
     }
 
     private ResponseEntity<JsonNode> get(String url, String token) {

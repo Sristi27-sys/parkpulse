@@ -17,6 +17,7 @@ import {
   useGetRatesQuery,
   useUpdateRatesMutation,
 } from '../api/parkpulseApi';
+import { MonthTakingsCard } from '../admin/MonthTakingsCard';
 import { messageOf } from '../api/problem';
 import type { Rate, SpaceType } from '../api/types';
 import { useAppSelector } from '../app/hooks';
@@ -52,7 +53,8 @@ export default function AdminPage() {
         <Box>
           <Typography variant="h1">Admin</Typography>
           <Typography color="text.secondary">
-            Today at {garage?.name ?? 'the garage'} so far, and what parking costs there.
+            Today at {garage?.name ?? 'the garage'} so far, takings month by month, and what parking
+            costs there.
           </Typography>
         </Box>
         <GaragePicker />
@@ -70,6 +72,7 @@ export default function AdminPage() {
             </Alert>
           )}
           <TodayStats garageId={garageId} />
+          <MonthTakingsCard garageId={garageId} />
           <RatesForm key={garageId} garageId={garageId} />
           <Typography variant="body2" color="text.secondary">
             The sensor simulator has its own page: <Link to="/simulator">Simulator</Link>.

@@ -61,7 +61,8 @@ took the chosen space; the dialog said so at once and offered the nearest free o
   simulated from the bay sensor.
 - **Occupancy forecast:** the next 12 hours from the last week's pattern, adjusted for how today
   differs, with the likely range.
-- **Admin page:** today's bookings, holds and takings per garage, and editable hourly rates.
+- **Admin page:** today's bookings, holds and takings per garage, takings for any month day by day
+  (every payment is kept), and editable hourly rates.
 - **Installable (PWA):** a web app manifest and service worker; the app opens offline in demo mode.
 - **Always-on demo:** if the API is asleep, the app runs the same logic in the browser and retries
   every 20 seconds.
@@ -212,6 +213,7 @@ All endpoints are under `/api` and errors are RFC 9457 ProblemDetail.
 | GET | `/garages/{id}/analytics/forecast?hours=` | Expected occupancy for the coming 1–24 hours, with a range |
 | GET / PUT | `/simulator` | Read or change the simulator (`enabled`, `eventsPerSecond`; changing it needs the admin) |
 | GET | `/admin/garages/{id}/stats` | Admin: today's bookings, holds and takings |
+| GET | `/admin/garages/{id}/takings?month=YYYY-MM` | Admin: a month's takings, day by day (this month by default) |
 | PUT | `/admin/garages/{id}/rates` | Admin: set hourly rates |
 
 STOMP endpoint `/ws` (native WebSocket): `/topic/levels/{levelId}/spaces` and `/topic/garages/{id}/summary`. Connect with `Authorization: Bearer <token>` in the STOMP CONNECT headers to also receive your booking alerts on `/user/queue/notifications` (the inbox is `GET /api/notifications`).

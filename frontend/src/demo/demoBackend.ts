@@ -6,6 +6,7 @@ import type {
   CreateReservation,
   Garage,
   GarageStats,
+  MonthTakings,
   GarageSummary,
   HourlyOccupancy,
   Level,
@@ -452,6 +453,39 @@ export class DemoBackend {
       scheduled: here.filter((r) => r.status === 'SCHEDULED').length,
       paidToday: paidToday.length,
       revenuePaiseToday: paidToday.reduce((sum, r) => sum + r.amountPaise, 0),
+    });
+  }
+
+  /** A month's takings day by day, like the API (refunds excluded). `month` is YYYY-MM. */
+  adminTakings(garageId: number, month?: string): DemoResult<MonthTakings> {
+    if (!this.garageList.some((g) => g.id === garageId)) return notFound('Garage', garageId);
+    const thisMonth = garageDate(this.now()).slice(0, 7);
+    const wanted = month?.trim() || thisMonth;
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(wanted)) return badMonth('must look like 2026-12');
+    if (wanted > thisMonth) return badMonth('must not be after this month');
+
+    const levels = new Set(this.levelList.filter((l) => l.garageId === garageId).map((l) => l.id));
+    const byDay = new Map<string, { paid: number; revenuePaise: number }>();
+    for (const r of this.reservations) {
+      const paidAt = this.payments.get(r.id)?.paidAt;
+      if (!levels.has(r.levelId) || r.paymentStatus !== 'PAID' || !paidAt) continue;
+      const day = garageDate(new Date(paidAt));
+      if (!day.startsWith(wanted)) continue;
+      const sum = byDay.get(day) ?? { paid: 0, revenuePaise: 0 };
+      byDay.set(day, { paid: sum.paid + 1, revenuePaise: sum.revenuePaise + r.amountPaise });
+    }
+    const [y, m] = wanted.split('-').map(Number) as [number, number];
+    const length = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const days = Array.from({ length }, (_, i) => {
+      const date = `${wanted}-${String(i + 1).padStart(2, '0')}`;
+      return { date, ...(byDay.get(date) ?? { paid: 0, revenuePaise: 0 }) };
+    });
+    return ok({
+      garageId,
+      month: wanted,
+      paid: days.reduce((sum, d) => sum + d.paid, 0),
+      revenuePaise: days.reduce((sum, d) => sum + d.revenuePaise, 0),
+      days,
     });
   }
 
@@ -938,6 +972,10 @@ function unauthorized<T>(token: string | undefined): DemoResult<T> {
       ? 'Your sign-in has expired or is invalid. Sign in again.'
       : 'Sign in to do this.',
   });
+}
+
+function badMonth<T>(message: string): DemoResult<T> {
+  return fail({ status: 400, title: 'Validation failed', errors: [{ field: 'month', message }] });
 }
 
 function conflict<T>(detail: string): DemoResult<T> {

@@ -35,6 +35,22 @@ export interface GarageStats {
   revenuePaiseToday: number;
 }
 
+/** Admin: one day's checkouts and takings (garage local date, YYYY-MM-DD). */
+export interface DayTakings {
+  date: string;
+  paid: number;
+  revenuePaise: number;
+}
+
+/** Admin: a month's takings (YYYY-MM), every day of it listed. Refunds excluded. */
+export interface MonthTakings {
+  garageId: number;
+  month: string;
+  paid: number;
+  revenuePaise: number;
+  days: DayTakings[];
+}
+
 /** width / height are map units; the floor map scales them to the canvas. */
 export interface Level {
   id: number;

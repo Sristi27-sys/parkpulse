@@ -5,6 +5,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
+import java.time.LocalDate;
+import java.util.List;
 
 public final class AdminDtos {
 
@@ -26,5 +28,18 @@ public final class AdminDtos {
             @Schema(description = "Bookings for a later slot, not held yet") long scheduled,
             @Schema(description = "Checkouts completed today") long paidToday,
             @Schema(description = "Takings today in paise, GST included, refunds excluded") long revenuePaiseToday) {
+    }
+
+    @Schema(description = "A garage's takings for one month, day by day (garage local time)")
+    public record MonthTakings(
+            Long garageId,
+            @Schema(description = "The month, e.g. 2026-12") String month,
+            @Schema(description = "Checkouts completed in the month") long paid,
+            @Schema(description = "Takings in paise, GST included, refunds excluded") long revenuePaise,
+            @Schema(description = "Every day of the month, days without takings included") List<DayTakings> days) {
+    }
+
+    @Schema(description = "One day's checkouts and takings")
+    public record DayTakings(LocalDate date, long paid, long revenuePaise) {
     }
 }

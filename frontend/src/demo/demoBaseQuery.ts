@@ -37,6 +37,8 @@ export function demoBaseQuery(
   if (method === 'GET' && url === '/api/garages') return backend.garages();
   if (method === 'GET' && (m = url.match(/^\/api\/admin\/garages\/(\d+)\/stats$/)))
     return backend.adminStats(Number(m[1]));
+  if (method === 'GET' && (m = url.match(/^\/api\/admin\/garages\/(\d+)\/takings$/)))
+    return backend.adminTakings(Number(m[1]), params.month);
   if (method === 'PUT' && (m = url.match(/^\/api\/admin\/garages\/(\d+)\/rates$/)))
     return backend.updateRates(Number(m[1]), request.body as Rate[]);
   if (method === 'GET' && (m = url.match(/^\/api\/garages\/(\d+)\/rates$/)))

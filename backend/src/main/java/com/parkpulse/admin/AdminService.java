@@ -1,6 +1,8 @@
 package com.parkpulse.admin;
 
+import com.parkpulse.admin.AdminDtos.DayTakings;
 import com.parkpulse.admin.AdminDtos.GarageStats;
+import com.parkpulse.admin.AdminDtos.MonthTakings;
 import com.parkpulse.admin.AdminDtos.RateUpdate;
 import com.parkpulse.billing.RateRepository;
 import com.parkpulse.billing.RateRepository.Rate;
@@ -12,14 +14,18 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.format.DateTimeParseException;
+import java.util.HashMap;
 import java.time.ZoneId;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** What the admin page shows and changes: a garage's day so far, and its rates. */
+/** What the admin page shows and changes: a garage's day so far, its takings by month, and its rates. */
 @Service
 public class AdminService {
 
@@ -62,6 +68,61 @@ public class AdminService {
                 .query((rs, n) -> new GarageStats(garageId, rs.getLong(1), rs.getLong(2), rs.getLong(3),
                         rs.getLong(4), rs.getLong(5)))
                 .single();
+    }
+
+    /**
+     * Takings for a month, day by day. Payments are kept for good, so any past month can be read;
+     * a refunded booking no longer counts. {@code month} is "2026-12", or null for this month.
+     */
+    @Transactional(readOnly = true)
+    public MonthTakings takings(Long garageId, String month) {
+        checkGarage(garageId);
+        YearMonth thisMonth = YearMonth.now(clock.withZone(zone));
+        YearMonth wanted = parseMonth(month, thisMonth);
+        Instant from = wanted.atDay(1).atStartOfDay(zone).toInstant();
+        Instant to = wanted.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant();
+
+        Map<LocalDate, DayTakings> byDay = new HashMap<>();
+        jdbc.sql("""
+                        select (r.paid_at at time zone :zone)::date, count(*), sum(r.amount_paise)
+                        from reservation r
+                        join space s on s.id = r.space_id
+                        join level l on l.id = s.level_id
+                        where l.garage_id = :garageId
+                          and r.payment_status = 'PAID'
+                          and r.paid_at >= :from and r.paid_at < :to
+                        group by 1""")
+                .param("zone", zone.getId())
+                .param("garageId", garageId)
+                .param("from", Timestamp.from(from))
+                .param("to", Timestamp.from(to))
+                .query((rs, n) -> new DayTakings(rs.getObject(1, LocalDate.class), rs.getLong(2), rs.getLong(3)))
+                .list()
+                .forEach(day -> byDay.put(day.date(), day));
+
+        List<DayTakings> days = wanted.atDay(1).datesUntil(wanted.plusMonths(1).atDay(1))
+                .map(date -> byDay.getOrDefault(date, new DayTakings(date, 0, 0)))
+                .toList();
+        return new MonthTakings(garageId, wanted.toString(),
+                days.stream().mapToLong(DayTakings::paid).sum(),
+                days.stream().mapToLong(DayTakings::revenuePaise).sum(),
+                days);
+    }
+
+    private static YearMonth parseMonth(String month, YearMonth thisMonth) {
+        if (month == null || month.isBlank()) {
+            return thisMonth;
+        }
+        YearMonth parsed;
+        try {
+            parsed = YearMonth.parse(month.strip());
+        } catch (DateTimeParseException e) {
+            throw new FieldValidationException("month", "must look like 2026-12");
+        }
+        if (parsed.isAfter(thisMonth)) {
+            throw new FieldValidationException("month", "must not be after this month");
+        }
+        return parsed;
     }
 
     /** New bookings use the new rates; existing bookings keep the price they were quoted. */
