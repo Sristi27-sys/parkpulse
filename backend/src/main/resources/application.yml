@@ -32,6 +32,11 @@ management:
       base-path: /api/actuator
       exposure:
         include: health,info
+      # Actuator endpoints have their own CORS settings (the MVC /api/** mapping does not apply).
+      # The frontend probes /api/actuator/health from the browser to choose live or demo mode.
+      cors:
+        allowed-origins: ${app.cors.allowed-origins}
+        allowed-methods: GET
   endpoint:
     health:
       probes:

@@ -57,6 +57,18 @@ class ApiSmokeIT extends PostgresIntegrationTest {
         assertThat(response.getHeaders().getAccessControlAllowOrigin()).isEqualTo("http://localhost:5173");
     }
 
+    /** The frontend's demo-mode switch fetches health from the browser, so it needs CORS too. */
+    @Test
+    void healthEndpointAllowsTheFrontendOrigin() {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setOrigin("http://localhost:5173");
+        ResponseEntity<String> response = rest.exchange(
+                "/api/actuator/health", HttpMethod.GET, new HttpEntity<>(headers), String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getHeaders().getAccessControlAllowOrigin()).isEqualTo("http://localhost:5173");
+    }
+
     @Test
     void corsPreflightRejectsAnUnknownOrigin() {
         HttpHeaders headers = new HttpHeaders();
