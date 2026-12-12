@@ -9,6 +9,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Random;
 import java.util.random.RandomGenerator;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -42,7 +43,9 @@ public class SimulatorEngine {
     @Autowired
     public SimulatorEngine(SpaceRepository spaces, OccupancyService occupancy, ReservationService reservations,
             AppProperties properties) {
-        this(spaces, occupancy, reservations, properties.timezone(), RandomGenerator.getDefault());
+        // Not RandomGenerator.getDefault(): its algorithm lives in the jdk.random module, which the
+        // eclipse-temurin JRE image does not ship. java.util.Random is in java.base and thread-safe.
+        this(spaces, occupancy, reservations, properties.timezone(), new Random());
     }
 
     SimulatorEngine(SpaceRepository spaces, OccupancyService occupancy, ReservationService reservations,

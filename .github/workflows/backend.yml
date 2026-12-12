@@ -51,10 +51,24 @@ jobs:
           retention-days: 7
 
   docker:
-    name: Docker image builds
+    name: Docker image builds and starts
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: parkpulse
+          POSTGRES_USER: parkpulse
+          POSTGRES_PASSWORD: parkpulse
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U parkpulse"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v7
 
@@ -65,6 +79,23 @@ jobs:
         with:
           context: backend
           push: false
+          load: true
           tags: parkpulse-api:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      # Start the real image (JRE, not the JDK the tests ran on) and wait for health, as Render does.
+      # Catches runtime-only gaps such as a JDK module missing from the JRE image.
+      - name: Image starts and reports UP
+        run: |
+          docker run -d --name api --network host -e PORT=8080 \
+            -e SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/parkpulse \
+            parkpulse-api:ci
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:8080/api/actuator/health | grep -q '"UP"'; then
+              echo "API is UP after ~$((i * 2))s"; exit 0
+            fi
+            if [ "$(docker inspect -f '{{.State.Running}}' api)" != "true" ]; then break; fi
+            sleep 2
+          done
+          echo "API did not become healthy"; docker logs api | tail -80; exit 1
