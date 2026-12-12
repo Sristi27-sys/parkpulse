@@ -67,9 +67,11 @@ took the chosen space; the dialog said so at once and offered the nearest free o
   every 20 seconds.
 - **Kafka profile:** the same event flow over Apache Kafka, run locally with docker-compose.
 
-| Live map | Analytics | Mobile, dark mode |
-|---|---|---|
-| ![Live map](docs/screenshots/live-map.png) | ![Analytics](docs/screenshots/analytics.png) | ![Mobile dark mode](docs/screenshots/mobile-dark.png) |
+| Live map | Garages |
+|---|---|
+| ![Live floor map with free, occupied and reserved counts and a garage picker](docs/screenshots/live-map.png) | ![Three garages on an OpenStreetMap map, each with free spaces, rates and a forecast hint](docs/screenshots/garages.png) |
+| **Analytics and forecast** | **Mobile, dark mode** |
+| ![Yesterday's occupancy by hour per level, and the next 12 hours forecast with a likely range](docs/screenshots/analytics.png) | ![The live map on a phone in dark mode](docs/screenshots/mobile-dark.png) |
 
 ## Architecture
 
