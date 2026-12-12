@@ -46,5 +46,12 @@ springdoc:
 
 app:
   cors:
-    # Override with APP_CORS_ALLOWED_ORIGINS (comma-separated).
+    # Override with APP_CORS_ALLOWED_ORIGINS (comma-separated). Applies to REST and the /ws STOMP endpoint.
     allowed-origins: http://localhost:5173,https://sristi27-sys.github.io
+  # Garage local time: simulator rush hours and analytics day boundaries.
+  timezone: Asia/Kolkata
+  simulator:
+    enabled: ${APP_SIMULATOR_ENABLED:true}
+    events-per-second: 2
+  reservations:
+    expiry-check-ms: 15000

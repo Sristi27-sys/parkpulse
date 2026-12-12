@@ -1,0 +1,19 @@
+# Profile `kafka`: space events go through the `space-events` topic instead of in-memory events.
+# docker-compose.yml runs a single-node KRaft broker for this.
+spring:
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        spring.json.add.type.headers: false
+    consumer:
+      # A group per instance: every API instance relays every event to its own WebSocket clients.
+      group-id: parkpulse-relay-${random.uuid}
+      auto-offset-reset: latest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring.json.value.default.type: com.parkpulse.events.SpaceEvent
+        spring.json.trusted.packages: com.parkpulse.events
