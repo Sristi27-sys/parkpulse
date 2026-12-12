@@ -4,6 +4,7 @@ import { Link, Outlet, useLocation } from 'react-router';
 import { AccountButton } from '../auth/AccountButton';
 import { useGarage } from '../garage/useGarage';
 import { NotificationCenter } from '../notifications/NotificationCenter';
+import { UpdateNotice } from '../pwa/UpdateNotice';
 import { ColorModeButton } from './ColorModeButton';
 import { ConnectionIndicator } from './ConnectionIndicator';
 import { DemoBanner } from './DemoBanner';
@@ -67,6 +68,7 @@ export function AppLayout() {
       <Container component="main" maxWidth="lg" sx={{ py: { xs: 2, sm: 3 }, px: { xs: 2, sm: 3 } }}>
         <Outlet />
       </Container>
+      <UpdateNotice />
     </Box>
   );
 }

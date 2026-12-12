@@ -2,7 +2,7 @@
  * ParkPulse service worker. It keeps the app shell so the site opens offline (in demo mode: the
  * live API needs the network), and shows alerts as system notifications.
  *
- *  - pages: network first, falling back to the last index.html seen
+ *  - pages: network first (revalidated), falling back to the last index.html seen
  *  - /assets/*: cache first (file names carry a content hash, so they never change)
  *  - other files of the site: cache, refreshed from the network in the background
  *  - anything on another origin (the API, map tiles) is left alone
@@ -42,7 +42,9 @@ self.addEventListener('fetch', (event) => {
 
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request)
+      // no-cache: always ask the server (a cheap 304 when nothing changed), so a reload never
+      // shows the previous release from the browser's HTTP cache.
+      fetch(request, { cache: 'no-cache' })
         .then((response) => {
           if (response.ok) {
             const copy = response.clone();
