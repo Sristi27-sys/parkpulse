@@ -1,5 +1,8 @@
 package com.parkpulse.reservation;
 
+import com.parkpulse.billing.PaymentMethod;
+import com.parkpulse.billing.PaymentStatus;
+import com.parkpulse.garage.SpaceType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -52,13 +55,45 @@ public final class ReservationDtos {
             Instant expiresAt,
             ReservationStatus status,
             @Schema(description = "Set when the booking had to move because its space was taken")
-            @Nullable String movedFromCode) {
+            @Nullable String movedFromCode,
+            @Schema(description = "Price in paise, GST included") int amountPaise,
+            PaymentStatus paymentStatus,
+            @Nullable String receiptNumber) {
 
         static ReservationResponse from(Reservation r) {
             return new ReservationResponse(r.getId(), r.getSpace().getId(), r.getSpace().getCode(),
                     r.getSpace().getLevelId(), r.getDriverName(), r.getPlate(), r.getStartsAt(),
-                    r.getExpiresAt(), r.getStatus(), r.getMovedFromCode());
+                    r.getExpiresAt(), r.getStatus(), r.getMovedFromCode(), r.getAmountPaise(),
+                    r.getPaymentStatus(), r.getReceiptNumber());
         }
+    }
+
+    @Schema(description = "What a booking of this space would cost")
+    public record Quote(Long spaceId, SpaceType spaceType, int minutes, int paisePerHour, int amountPaise) {
+    }
+
+    public record PayRequest(@NotNull PaymentMethod method) {
+    }
+
+    @Schema(description = "A GST receipt for a paid (or refunded) reservation")
+    public record Receipt(
+            String receiptNumber,
+            Long reservationId,
+            Instant paidAt,
+            PaymentMethod method,
+            PaymentStatus paymentStatus,
+            String garageName,
+            String garageCity,
+            String spaceCode,
+            SpaceType spaceType,
+            String driverName,
+            String plate,
+            Instant startsAt,
+            Instant expiresAt,
+            int minutes,
+            int totalPaise,
+            int gstPaise,
+            int gstPercent) {
     }
 
     static final String PLATE_PATTERN = "^[A-Za-z0-9 -]{4,16}$";

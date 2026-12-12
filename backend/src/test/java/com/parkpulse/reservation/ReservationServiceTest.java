@@ -12,7 +12,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.parkpulse.billing.PaymentMethod;
+import com.parkpulse.billing.PaymentStatus;
+import com.parkpulse.billing.RateRepository;
 import com.parkpulse.common.ConflictException;
+import com.parkpulse.common.ForbiddenException;
 import com.parkpulse.common.FieldValidationException;
 import com.parkpulse.config.AppProperties;
 import com.parkpulse.common.NotFoundException;
@@ -43,12 +47,14 @@ class ReservationServiceTest {
     private final ReservationRepository reservations = mock(ReservationRepository.class);
     private final SpaceRepository spaces = mock(SpaceRepository.class);
     private final SpaceStatusRecorder recorder = mock(SpaceStatusRecorder.class);
+    private final RateRepository rates = mock(RateRepository.class);
     private final ReservationService service =
-            new ReservationService(reservations, spaces, recorder, Clock.fixed(NOW, ZoneOffset.UTC),
+            new ReservationService(reservations, spaces, recorder, rates, Clock.fixed(NOW, ZoneOffset.UTC),
                     new AppProperties(null, null, null, null, null));
 
     @BeforeEach
     void recorderAppliesTheStatus() {
+        when(rates.paisePerHour(any(), any())).thenReturn(Optional.of(4000));
         doAnswer(inv -> {
             Space space = inv.getArgument(0);
             space.changeStatus(inv.getArgument(1), inv.getArgument(2));
@@ -275,5 +281,59 @@ class ReservationServiceTest {
         ReflectionTestUtils.setField(r, "id", 100L);
         when(reservations.findById(100L)).thenReturn(Optional.of(r));
         return r;
+    }
+
+    // ---- pricing and checkout ------------------------------------------------------------------
+
+    @Test
+    void theRateForTheSpaceSetsThePrice() {
+        Space space = TestData.space(7L, "L1-A07", SpaceStatus.FREE);
+        when(spaces.findById(7L)).thenReturn(Optional.of(space));
+
+        ReservationResponse created = service.reserve(new CreateReservationRequest(7L, "Asha", "UP16AB1234", 45));
+
+        assertThat(created.amountPaise()).isEqualTo(3000); // Rs 40/h for 45 min
+        assertThat(created.paymentStatus()).isEqualTo(PaymentStatus.UNPAID);
+    }
+
+    @Test
+    void payingIssuesAReceiptAndCancellingRefunds() {
+        Reservation booking = scheduled(TestData.space(7L, "L1-A07", SpaceStatus.FREE));
+        booking.setPrice(2000);
+
+        ReservationResponse paid = service.pay(100L, PaymentMethod.UPI, null);
+        assertThat(paid.paymentStatus()).isEqualTo(PaymentStatus.PAID);
+        assertThat(paid.receiptNumber()).isEqualTo("PP-20261212-000100");
+        assertThatThrownBy(() -> service.pay(100L, PaymentMethod.CARD, null)).isInstanceOf(ConflictException.class);
+
+        service.cancel(100L);
+        assertThat(booking.getPaymentStatus()).isEqualTo(PaymentStatus.REFUNDED);
+    }
+
+    @Test
+    void onlyTheOwnerCanPayForAnAccountsReservation() {
+        Space space = TestData.space(7L, "L1-A07", SpaceStatus.FREE);
+        Reservation r = new Reservation(space, "Asha", "UP16AB1234", NOW, NOW.plusSeconds(1800), 42L);
+        ReflectionTestUtils.setField(r, "id", 100L);
+        when(reservations.findById(100L)).thenReturn(Optional.of(r));
+
+        assertThatThrownBy(() -> service.pay(100L, PaymentMethod.UPI, null)).isInstanceOf(ForbiddenException.class);
+        assertThat(service.pay(100L, PaymentMethod.UPI, new com.parkpulse.account.Caller(42L, "Asha", false))
+                .paymentStatus()).isEqualTo(PaymentStatus.PAID);
+    }
+
+    @Test
+    void aReceiptBreaksOutTheGstAndNeedsAPayment() {
+        Reservation booking = scheduled(TestData.space(7L, "L1-A07", SpaceStatus.FREE));
+        booking.setPrice(2000);
+        assertThatThrownBy(() -> service.receipt(100L, null)).isInstanceOf(NotFoundException.class);
+
+        service.pay(100L, PaymentMethod.WALLET, null);
+        ReservationDtos.Receipt receipt = service.receipt(100L, null);
+
+        assertThat(receipt.totalPaise()).isEqualTo(2000);
+        assertThat(receipt.gstPaise()).isEqualTo(305); // 2000 * 18 / 118
+        assertThat(receipt.minutes()).isEqualTo(30);
+        assertThat(receipt.garageName()).isEqualTo("Central Plaza");
     }
 }

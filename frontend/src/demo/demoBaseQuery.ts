@@ -2,6 +2,7 @@ import type { FetchArgs } from '@reduxjs/toolkit/query';
 import type {
   CreateReservation,
   LoginRequest,
+  PaymentMethod,
   RegisterRequest,
   SimulatorSettings,
 } from '../api/types';
@@ -30,6 +31,14 @@ export function demoBaseQuery(
   if (method === 'GET' && (m = url.match(/^\/api\/reservations\/space\/(\d+)\/slots$/)))
     return backend.slots(Number(m[1]));
   if (method === 'GET' && url === '/api/garages') return backend.garages();
+  if (method === 'GET' && (m = url.match(/^\/api\/garages\/(\d+)\/rates$/)))
+    return backend.rates(Number(m[1]));
+  if (method === 'GET' && url === '/api/reservations/quote')
+    return backend.quote(Number(params.spaceId), Number(params.minutes));
+  if (method === 'POST' && (m = url.match(/^\/api\/reservations\/(\d+)\/pay$/)))
+    return backend.pay(Number(m[1]), (request.body as { method: PaymentMethod }).method, token);
+  if (method === 'GET' && (m = url.match(/^\/api\/reservations\/(\d+)\/receipt$/)))
+    return backend.receipt(Number(m[1]), token);
   if (method === 'GET' && (m = url.match(/^\/api\/garages\/(\d+)\/levels$/)))
     return backend.levels(Number(m[1]));
   if (method === 'GET' && (m = url.match(/^\/api\/levels\/(\d+)\/spaces$/)))

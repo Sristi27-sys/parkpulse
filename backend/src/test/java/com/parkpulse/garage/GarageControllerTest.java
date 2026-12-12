@@ -34,6 +34,9 @@ class GarageControllerTest {
     @MockitoBean
     private GarageService service;
 
+    @MockitoBean
+    private com.parkpulse.billing.RateRepository rates;
+
     @Test
     void listsGarages() throws Exception {
         when(service.listGarages()).thenReturn(List.of(new GarageResponse(1L, "Central Plaza", "Noida")));

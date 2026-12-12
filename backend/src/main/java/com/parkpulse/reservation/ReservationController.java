@@ -3,6 +3,9 @@ package com.parkpulse.reservation;
 import com.parkpulse.account.Caller;
 import com.parkpulse.reservation.ReservationDtos.BookingSlot;
 import com.parkpulse.reservation.ReservationDtos.CreateReservationRequest;
+import com.parkpulse.reservation.ReservationDtos.PayRequest;
+import com.parkpulse.reservation.ReservationDtos.Quote;
+import com.parkpulse.reservation.ReservationDtos.Receipt;
 import com.parkpulse.reservation.ReservationDtos.ReservationResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -55,6 +58,29 @@ public class ReservationController {
     public List<ReservationResponse> byPlate(
             @RequestParam @NotBlank @Pattern(regexp = ReservationDtos.PLATE_PATTERN) String plate) {
         return reservationService.findByPlate(plate);
+    }
+
+    @GetMapping("/quote")
+    @Operation(summary = "What a booking of a space would cost, GST included")
+    public Quote quote(@RequestParam Long spaceId, @RequestParam int minutes) {
+        return reservationService.quote(spaceId, minutes);
+    }
+
+    @PostMapping("/{id}/pay")
+    @Operation(summary = "Pay for a reservation (simulated checkout: no money moves)",
+            description = "Always succeeds and issues a receipt. No card or account details are taken.")
+    @ApiResponse(responseCode = "403", description = "Made by a signed-in user other than the caller")
+    @ApiResponse(responseCode = "409", description = "Already paid, or cancelled / expired")
+    public ReservationResponse pay(@PathVariable Long id, @Valid @RequestBody PayRequest request,
+            @AuthenticationPrincipal Jwt jwt) {
+        return reservationService.pay(id, request.method(), Caller.from(jwt));
+    }
+
+    @GetMapping("/{id}/receipt")
+    @Operation(summary = "The GST receipt of a paid reservation")
+    @ApiResponse(responseCode = "404", description = "Unknown, or not paid yet")
+    public Receipt receipt(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
+        return reservationService.receipt(id, Caller.from(jwt));
     }
 
     @GetMapping("/space/{spaceId}/slots")

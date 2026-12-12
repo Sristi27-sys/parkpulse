@@ -75,6 +75,46 @@ export interface Reservation {
   status: ReservationStatus;
   /** Set when the booking had to move because a car was parked in its space. */
   movedFromCode: string | null;
+  /** Price fixed at booking time, in paise, GST included. */
+  amountPaise: number;
+  paymentStatus: PaymentStatus;
+  receiptNumber: string | null;
+}
+
+export type PaymentStatus = 'UNPAID' | 'PAID' | 'REFUNDED';
+export type PaymentMethod = 'UPI' | 'CARD' | 'WALLET';
+
+export interface Rate {
+  spaceType: SpaceType;
+  paisePerHour: number;
+}
+
+export interface Quote {
+  spaceId: number;
+  spaceType: SpaceType;
+  minutes: number;
+  paisePerHour: number;
+  amountPaise: number;
+}
+
+export interface Receipt {
+  receiptNumber: string;
+  reservationId: number;
+  paidAt: string;
+  method: PaymentMethod;
+  paymentStatus: PaymentStatus;
+  garageName: string;
+  garageCity: string;
+  spaceCode: string;
+  spaceType: SpaceType;
+  driverName: string;
+  plate: string;
+  startsAt: string;
+  expiresAt: string;
+  minutes: number;
+  totalPaise: number;
+  gstPaise: number;
+  gstPercent: number;
 }
 
 export interface CreateReservation {

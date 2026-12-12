@@ -18,6 +18,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.parkpulse.account.Caller;
+import com.parkpulse.billing.PaymentStatus;
 import com.parkpulse.account.TokenService;
 import com.parkpulse.common.ConflictException;
 import com.parkpulse.common.ForbiddenException;
@@ -205,6 +206,6 @@ class ReservationControllerTest {
 
     private static ReservationResponse response(ReservationStatus status) {
         return new ReservationResponse(100L, 7L, "L1-A07", 1L, "Asha", "UP16AB1234",
-                NOW, NOW.plusSeconds(1800), status, null);
+                NOW, NOW.plusSeconds(1800), status, null, 2000, PaymentStatus.UNPAID, null);
     }
 }

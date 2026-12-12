@@ -1,5 +1,7 @@
 package com.parkpulse.reservation;
 
+import com.parkpulse.billing.PaymentMethod;
+import com.parkpulse.billing.PaymentStatus;
 import com.parkpulse.common.ConflictException;
 import com.parkpulse.garage.Space;
 import jakarta.persistence.Column;
@@ -58,6 +60,27 @@ public class Reservation {
     @Column(name = "moved_from_code", length = 20)
     private String movedFromCode;
 
+    /** The price, fixed at booking time, in paise including GST. */
+    @Column(name = "amount_paise", nullable = false)
+    private int amountPaise;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "payment_status", nullable = false, length = 16)
+    private PaymentStatus paymentStatus = PaymentStatus.UNPAID;
+
+    @Nullable
+    @Enumerated(EnumType.STRING)
+    @Column(name = "payment_method", length = 16)
+    private PaymentMethod paymentMethod;
+
+    @Nullable
+    @Column(name = "paid_at")
+    private Instant paidAt;
+
+    @Nullable
+    @Column(name = "receipt_number", length = 24)
+    private String receiptNumber;
+
     protected Reservation() {
     }
 
@@ -113,6 +136,34 @@ public class Reservation {
         space = other;
     }
 
+    public void setPrice(int amountPaise) {
+        this.amountPaise = amountPaise;
+    }
+
+    /**
+     * The simulated checkout succeeded. Bookings can be paid until they end (a FULFILLED one is the
+     * driver paying at the exit), not once cancelled or expired.
+     */
+    public void pay(PaymentMethod method, Instant at, String receiptNumber) {
+        if (paymentStatus != PaymentStatus.UNPAID) {
+            throw new ConflictException("Reservation " + id + " is already " + paymentStatus);
+        }
+        if (status == ReservationStatus.CANCELLED || status == ReservationStatus.EXPIRED) {
+            throw new ConflictException("Reservation " + id + " is " + status + "; there is nothing to pay");
+        }
+        this.paymentStatus = PaymentStatus.PAID;
+        this.paymentMethod = method;
+        this.paidAt = at;
+        this.receiptNumber = receiptNumber;
+    }
+
+    /** Called on cancellation: a paid booking gets its money back. */
+    void refundIfPaid() {
+        if (paymentStatus == PaymentStatus.PAID) {
+            paymentStatus = PaymentStatus.REFUNDED;
+        }
+    }
+
     private void transition(ReservationStatus target, ReservationStatus... allowedFrom) {
         for (ReservationStatus from : allowedFrom) {
             if (status == from) {
@@ -159,5 +210,28 @@ public class Reservation {
     @Nullable
     public String getMovedFromCode() {
         return movedFromCode;
+    }
+
+    public int getAmountPaise() {
+        return amountPaise;
+    }
+
+    public PaymentStatus getPaymentStatus() {
+        return paymentStatus;
+    }
+
+    @Nullable
+    public PaymentMethod getPaymentMethod() {
+        return paymentMethod;
+    }
+
+    @Nullable
+    public Instant getPaidAt() {
+        return paidAt;
+    }
+
+    @Nullable
+    public String getReceiptNumber() {
+        return receiptNumber;
     }
 }

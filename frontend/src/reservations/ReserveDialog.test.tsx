@@ -92,6 +92,10 @@ describe('ReserveDialog', () => {
   it('reserves the space, reports it and remembers the driver for next time', async () => {
     const target = seedSpace('FREE');
     const { onReserved, dialog } = renderDialog(target);
+    // The price for the default 30 minutes (Rs 40/h standard, Rs 20/h accessible bays).
+    expect(await within(dialog).findByLabelText('Price')).toHaveTextContent(
+      target.type === 'ACCESSIBLE' ? '₹10' : '₹20',
+    );
 
     const user = await fillIn(dialog, 'Asha', 'up16 ab 1234');
     await user.click(within(dialog).getByRole('button', { name: 'Reserve' }));
@@ -143,7 +147,18 @@ describe('ReserveDialog', () => {
       vi.fn().mockImplementation((request: Request) =>
         Promise.resolve(
           request.method === 'GET'
-            ? new Response('[]', { headers: { 'Content-Type': 'application/json' } })
+            ? new Response(
+                request.url.includes('/quote')
+                  ? JSON.stringify({
+                      spaceId: 1,
+                      spaceType: 'STANDARD',
+                      minutes: 30,
+                      paisePerHour: 4000,
+                      amountPaise: 2000,
+                    })
+                  : '[]',
+                { headers: { 'Content-Type': 'application/json' } },
+              )
             : new Response(
                 JSON.stringify({
                   status: 409,

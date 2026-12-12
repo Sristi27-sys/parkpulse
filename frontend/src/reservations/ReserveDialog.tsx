@@ -14,11 +14,16 @@ import {
   Typography,
 } from '@mui/material';
 import { useState, type FormEvent } from 'react';
-import { useGetSpaceSlotsQuery, useGetSpacesQuery, useReserveMutation } from '../api/parkpulseApi';
+import {
+  useGetQuoteQuery,
+  useGetSpaceSlotsQuery,
+  useGetSpacesQuery,
+  useReserveMutation,
+} from '../api/parkpulseApi';
 import { problemOf } from '../api/problem';
 import type { Reservation, Space } from '../api/types';
 import { useSession } from '../auth/useSession';
-import { slotLabel, toLocalInput } from '../format';
+import { rupees, slotLabel, toLocalInput } from '../format';
 import { nearestFreeSpace } from '../map/nearest';
 import { statusLabels } from '../theme';
 import { readDriverName, readPlate, rememberDriver } from './plateStorage';
@@ -91,6 +96,7 @@ function ReserveForm({
   const taken = !later && live.status !== 'FREE' && !isLoading;
   const alternative = taken ? nearestFreeSpace(levelSpaces, live) : null;
   const { data: slots } = useGetSpaceSlotsQuery(target.id);
+  const { data: quote } = useGetQuoteQuery({ spaceId: target.id, minutes: fields.minutes });
 
   const request = (): ReservationFields =>
     later ? { ...fields, startsAt: new Date(laterInput).toISOString() } : fields;
@@ -247,6 +253,14 @@ function ReserveForm({
               </MenuItem>
             ))}
           </TextField>
+          {quote && (
+            <Typography variant="body2" aria-label="Price">
+              <strong>{rupees(quote.amountPaise)}</strong>{' '}
+              <Typography component="span" variant="body2" color="text.secondary">
+                ({rupees(quote.paisePerHour)}/h, GST included · pay now or later from Reservations)
+              </Typography>
+            </Typography>
+          )}
           {slots && slots.length > 0 && (
             <Box aria-label={`Booked slots for ${target.code}`}>
               <Typography variant="caption" color="text.secondary">

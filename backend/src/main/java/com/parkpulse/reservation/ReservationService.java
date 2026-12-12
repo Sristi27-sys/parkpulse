@@ -1,6 +1,9 @@
 package com.parkpulse.reservation;
 
 import com.parkpulse.account.Caller;
+import com.parkpulse.billing.PaymentMethod;
+import com.parkpulse.billing.Pricing;
+import com.parkpulse.billing.RateRepository;
 import com.parkpulse.common.ConflictException;
 import com.parkpulse.common.FieldValidationException;
 import com.parkpulse.common.ForbiddenException;
@@ -13,6 +16,8 @@ import com.parkpulse.garage.SpaceStatus;
 import com.parkpulse.garage.SpaceStatusRecorder;
 import com.parkpulse.reservation.ReservationDtos.BookingSlot;
 import com.parkpulse.reservation.ReservationDtos.CreateReservationRequest;
+import com.parkpulse.reservation.ReservationDtos.Quote;
+import com.parkpulse.reservation.ReservationDtos.Receipt;
 import com.parkpulse.reservation.ReservationDtos.ReservationResponse;
 import java.time.Clock;
 import java.time.Duration;
@@ -55,17 +60,21 @@ public class ReservationService {
     private final ReservationRepository reservations;
     private final SpaceRepository spaces;
     private final SpaceStatusRecorder recorder;
+    private final RateRepository rates;
     private final Clock clock;
     private final DateTimeFormatter slotFormat;
+    private final DateTimeFormatter receiptDate;
 
     public ReservationService(ReservationRepository reservations, SpaceRepository spaces,
-            SpaceStatusRecorder recorder, Clock clock, AppProperties properties) {
+            SpaceStatusRecorder recorder, RateRepository rates, Clock clock, AppProperties properties) {
         this.reservations = reservations;
         this.spaces = spaces;
         this.recorder = recorder;
+        this.rates = rates;
         this.clock = clock;
         ZoneId zone = properties.timezone();
         this.slotFormat = DateTimeFormatter.ofPattern("d MMM HH:mm", Locale.ENGLISH).withZone(zone);
+        this.receiptDate = DateTimeFormatter.ofPattern("yyyyMMdd").withZone(zone);
     }
 
     @Transactional
@@ -89,15 +98,16 @@ public class ReservationService {
         if (holdNow) {
             recorder.change(space, SpaceStatus.RESERVED, now, null);
         }
-        Reservation reservation = reservations.saveAndFlush(new Reservation(
+        Reservation reservation = new Reservation(
                 space,
                 request.driverName().strip(),
                 ReservationDtos.normalisePlate(request.plate()),
                 startsAt,
                 expiresAt,
                 caller == null ? null : caller.userId(),
-                holdNow ? ReservationStatus.ACTIVE : ReservationStatus.SCHEDULED));
-        return ReservationResponse.from(reservation);
+                holdNow ? ReservationStatus.ACTIVE : ReservationStatus.SCHEDULED);
+        reservation.setPrice(Pricing.amountFor(rateOf(space), request.minutes()));
+        return ReservationResponse.from(reservations.saveAndFlush(reservation));
     }
 
     @Transactional(readOnly = true)
@@ -130,22 +140,77 @@ public class ReservationService {
         cancel(reservationId, null);
     }
 
-    /**
-     * A guest reservation can be cancelled by anyone who has its id (as before accounts existed);
-     * one made while signed in only by its owner or an admin.
-     */
+    /** Cancels a SCHEDULED or ACTIVE booking, refunding it if paid (see {@link #checkCanManage}). */
     @Transactional
     public void cancel(Long reservationId, @Nullable Caller caller) {
         Reservation reservation = find(reservationId);
-        Long owner = reservation.getUserId();
-        if (owner != null && (caller == null || !(caller.admin() || owner.equals(caller.userId())))) {
-            throw new ForbiddenException("Only the account that made reservation " + reservationId
-                    + " can cancel it.");
-        }
+        checkCanManage(reservation, caller, "cancel");
         boolean held = reservation.getStatus() == ReservationStatus.ACTIVE;
         reservation.cancel();
+        reservation.refundIfPaid();
         if (held) {
             release(reservation.getSpace(), clock.instant());
+        }
+    }
+
+    // ---- pricing and the simulated checkout ---------------------------------------------------
+
+    @Transactional(readOnly = true)
+    public Quote quote(Long spaceId, int minutes) {
+        if (minutes < 15 || minutes > 120) {
+            throw new FieldValidationException("minutes", "must be between 15 and 120");
+        }
+        Space space = spaces.findById(spaceId).orElseThrow(() -> new NotFoundException("Space", spaceId));
+        int perHour = rateOf(space);
+        return new Quote(spaceId, space.getType(), minutes, perHour, Pricing.amountFor(perHour, minutes));
+    }
+
+    /**
+     * Simulated payment: always succeeds and issues a receipt number. No payment details are
+     * collected or sent anywhere.
+     */
+    @Transactional
+    public ReservationResponse pay(Long reservationId, PaymentMethod method, @Nullable Caller caller) {
+        Reservation reservation = find(reservationId);
+        checkCanManage(reservation, caller, "pay for");
+        Instant now = clock.instant();
+        String receipt = "PP-" + receiptDate.format(now) + "-" + String.format("%06d", reservation.getId());
+        reservation.pay(method, now, receipt);
+        return ReservationResponse.from(reservation);
+    }
+
+    @Transactional(readOnly = true)
+    public Receipt receipt(Long reservationId, @Nullable Caller caller) {
+        Reservation r = find(reservationId);
+        checkCanManage(r, caller, "see the receipt of");
+        if (r.getReceiptNumber() == null) {
+            throw new NotFoundException("No receipt yet: reservation " + reservationId + " is not paid");
+        }
+        Space space = r.getSpace();
+        int minutes = (int) Duration.between(r.getStartsAt(), r.getExpiresAt()).toMinutes();
+        return new Receipt(r.getReceiptNumber(), r.getId(), r.getPaidAt(), r.getPaymentMethod(),
+                r.getPaymentStatus(), space.getLevel().getGarage().getName(), space.getLevel().getGarage().getCity(),
+                space.getCode(), space.getType(), r.getDriverName(), r.getPlate(), r.getStartsAt(),
+                r.getExpiresAt(), minutes, r.getAmountPaise(), Pricing.gstIn(r.getAmountPaise()),
+                Pricing.GST_PERCENT);
+    }
+
+    private int rateOf(Space space) {
+        Long garageId = space.getLevel().getGarage().getId();
+        return rates.paisePerHour(garageId, space.getType())
+                .orElseThrow(() -> new ConflictException("No rate is set for " + space.getType()
+                        + " spaces in this garage."));
+    }
+
+    /**
+     * A guest reservation can be managed by anyone who has its id (as before accounts existed);
+     * one made while signed in only by its owner or an admin.
+     */
+    private static void checkCanManage(Reservation reservation, @Nullable Caller caller, String verb) {
+        Long owner = reservation.getUserId();
+        if (owner != null && (caller == null || !(caller.admin() || owner.equals(caller.userId())))) {
+            throw new ForbiddenException("Only the account that made reservation " + reservation.getId()
+                    + " can " + verb + " it.");
         }
     }
 

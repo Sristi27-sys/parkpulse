@@ -13,7 +13,7 @@ import {
   Typography,
 } from '@mui/material';
 import { useState, type FormEvent } from 'react';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import {
   useCancelReservationMutation,
   useGetMyReservationsQuery,
@@ -23,7 +23,8 @@ import { messageOf } from '../api/problem';
 import type { Reservation, ReservationStatus } from '../api/types';
 import { AuthDialog } from '../auth/AuthDialog';
 import { useSession } from '../auth/useSession';
-import { countdown, slotLabel, startsIn } from '../format';
+import { PayDialog } from '../billing/PayDialog';
+import { countdown, rupees, slotLabel, startsIn } from '../format';
 import { useNow } from '../hooks/useNow';
 import { readPlate } from '../reservations/plateStorage';
 import { PLATE_PATTERN } from '../reservations/validation';
@@ -167,6 +168,11 @@ function MyReservations() {
 function ReservationCard({ reservation: r }: { reservation: Reservation }) {
   const now = useNow(1_000);
   const [cancel, { isLoading, error }] = useCancelReservationMutation();
+  const [paying, setPaying] = useState(false);
+  const payable =
+    r.paymentStatus === 'UNPAID' &&
+    r.amountPaise > 0 &&
+    (r.status === 'SCHEDULED' || r.status === 'ACTIVE' || r.status === 'FULFILLED');
   const active = r.status === 'ACTIVE';
   const scheduled = r.status === 'SCHEDULED';
   const overdue = active && Date.parse(r.expiresAt) <= now;
@@ -192,6 +198,31 @@ function ReservationCard({ reservation: r }: { reservation: Reservation }) {
           <Typography variant="body2" color="text.secondary">
             {r.driverName} · {r.plate} · {slotLabel(r.startsAt, r.expiresAt)}
           </Typography>
+          <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', mt: 0.5, flexWrap: 'wrap' }}>
+            {r.amountPaise > 0 && (
+              <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                {rupees(r.amountPaise)}
+              </Typography>
+            )}
+            {r.paymentStatus !== 'UNPAID' && (
+              <Chip
+                size="small"
+                variant="outlined"
+                color={r.paymentStatus === 'PAID' ? 'success' : 'warning'}
+                label={r.paymentStatus === 'PAID' ? 'Paid' : 'Refunded'}
+              />
+            )}
+            {payable && (
+              <Button size="small" variant="contained" onClick={() => setPaying(true)}>
+                Pay {rupees(r.amountPaise)}
+              </Button>
+            )}
+            {r.receiptNumber && (
+              <Button size="small" component={Link} to={`/receipt/${r.id}`}>
+                Receipt
+              </Button>
+            )}
+          </Box>
           {r.movedFromCode && (
             <Typography variant="body2" color="warning.main">
               Moved from {r.movedFromCode}: a car was parked there when your slot began.
@@ -248,6 +279,11 @@ function ReservationCard({ reservation: r }: { reservation: Reservation }) {
             {messageOf(error)}
           </Alert>
         )}
+        <PayDialog
+          reservation={paying ? r : null}
+          onClose={() => setPaying(false)}
+          onPaid={() => setPaying(false)}
+        />
       </CardContent>
     </Card>
   );

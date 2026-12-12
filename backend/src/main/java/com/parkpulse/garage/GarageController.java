@@ -1,5 +1,7 @@
 package com.parkpulse.garage;
 
+import com.parkpulse.billing.RateRepository;
+import com.parkpulse.billing.RateRepository.Rate;
 import com.parkpulse.garage.GarageDtos.GarageResponse;
 import com.parkpulse.garage.GarageDtos.GarageSummaryResponse;
 import com.parkpulse.garage.GarageDtos.LevelResponse;
@@ -18,9 +20,17 @@ import org.springframework.web.bind.annotation.RestController;
 public class GarageController {
 
     private final GarageService garageService;
+    private final RateRepository rates;
 
-    public GarageController(GarageService garageService) {
+    public GarageController(GarageService garageService, RateRepository rates) {
         this.garageService = garageService;
+        this.rates = rates;
+    }
+
+    @GetMapping("/garages/{id}/rates")
+    @Operation(summary = "Hourly rates by kind of space, in paise, GST included")
+    public List<Rate> rates(@PathVariable Long id) {
+        return rates.forGarage(id);
     }
 
     @GetMapping("/garages")

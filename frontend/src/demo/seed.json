@@ -1,5 +1,5 @@
 {
- "_comment": "Generated from the API's Flyway seed (V2). Used by demo mode when the live API is asleep.",
+ "_comment": "Generated from the API's Flyway seed (V2, rates from V6). Used by demo mode when the live API is asleep.",
  "garages": [
   {
    "id": 1,
@@ -1345,6 +1345,23 @@
    "h": 90,
    "type": "EV",
    "status": "FREE"
+  }
+ ],
+ "rates": [
+  {
+   "garageId": 1,
+   "spaceType": "STANDARD",
+   "paisePerHour": 4000
+  },
+  {
+   "garageId": 1,
+   "spaceType": "EV",
+   "paisePerHour": 6000
+  },
+  {
+   "garageId": 1,
+   "spaceType": "ACCESSIBLE",
+   "paisePerHour": 2000
   }
  ]
 }

@@ -20,7 +20,7 @@ export function AppLayout() {
 
   return (
     <Box sx={{ minHeight: '100vh', bgcolor: 'background.default' }}>
-      <AppBar position="sticky" elevation={0}>
+      <AppBar position="sticky" elevation={0} sx={{ displayPrint: 'none' }}>
         <Toolbar sx={{ gap: 1.5 }}>
           <LocalParkingIcon aria-hidden />
           <Typography
@@ -54,7 +54,9 @@ export function AppLayout() {
           ))}
         </Tabs>
       </AppBar>
-      <DemoBanner />
+      <Box sx={{ displayPrint: 'none' }}>
+        <DemoBanner />
+      </Box>
       <Container component="main" maxWidth="lg" sx={{ py: { xs: 2, sm: 3 }, px: { xs: 2, sm: 3 } }}>
         <Outlet />
       </Container>

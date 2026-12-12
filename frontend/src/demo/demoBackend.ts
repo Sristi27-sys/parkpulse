@@ -7,7 +7,11 @@ import type {
   HourlyOccupancy,
   Level,
   LoginRequest,
+  PaymentMethod,
   ProblemDetail,
+  Quote,
+  Rate,
+  Receipt,
   RegisterRequest,
   Reservation,
   SimulatorSettings,
@@ -18,6 +22,7 @@ import type {
   User,
 } from '../api/types';
 import { validateRegistration } from '../auth/validation';
+import { amountFor, GST_PERCENT, gstIn } from '../billing/pricing';
 import { GARAGE_TIME_ZONE } from '../config';
 import { HOLD_LEAD_MS, validateReservation } from '../reservations/validation';
 import { demoHourly } from './demoAnalytics';
@@ -29,6 +34,7 @@ export interface DemoSeed {
   garages: Garage[];
   levels: Level[];
   spaces: Omit<Space, 'statusChangedAt'>[];
+  rates?: (Rate & { garageId: number })[];
 }
 
 export type DemoResult<T> = { data: T } | { error: { status: number; data: ProblemDetail } };
@@ -48,6 +54,9 @@ const SUMMARY_THROTTLE_MS = 1_000;
 export class DemoBackend {
   private readonly garageList: Garage[];
   private readonly levelList: Level[];
+  private readonly rateList: (Rate & { garageId: number })[];
+  /** Paid reservations: how and when (the Reservation itself carries status and number). */
+  private readonly payments = new Map<number, { method: PaymentMethod; paidAt: string }>();
   private readonly spaces = new Map<number, Space>();
   private reservations: Reservation[] = [];
   private nextReservationId = 1;
@@ -71,6 +80,7 @@ export class DemoBackend {
     this.random = random;
     this.garageList = seed.garages;
     this.levelList = seed.levels;
+    this.rateList = seed.rates ?? [];
     const startedAt = this.now().toISOString();
     for (const space of seed.spaces) {
       this.spaces.set(space.id, { ...space, statusChangedAt: startedAt });
@@ -201,6 +211,10 @@ export class DemoBackend {
       );
     }
 
+    const perHour = this.rateFor(space);
+    if (perHour === null)
+      return conflict(`No rate is set for ${space.type} spaces in this garage.`);
+
     if (holdNow) this.setStatus(space, 'RESERVED', now);
     const reservation: Reservation = {
       id: this.nextReservationId++,
@@ -213,6 +227,9 @@ export class DemoBackend {
       expiresAt: new Date(endMs).toISOString(),
       status: holdNow ? 'ACTIVE' : 'SCHEDULED',
       movedFromCode: null,
+      amountPaise: amountFor(perHour, request.minutes),
+      paymentStatus: 'UNPAID',
+      receiptNumber: null,
     };
     this.reservations.push(reservation);
     if (userId !== null) this.owners.set(reservation.id, userId);
@@ -258,8 +275,120 @@ export class DemoBackend {
     }
     const held = reservation.status === 'ACTIVE';
     reservation.status = 'CANCELLED';
+    if (reservation.paymentStatus === 'PAID') reservation.paymentStatus = 'REFUNDED';
     if (held) this.release(reservation, this.now());
     return ok(null);
+  }
+
+  // ---- pricing and the simulated checkout -----------------------------------------------------
+
+  rates(garageId: number): DemoResult<Rate[]> {
+    if (!this.garageList.some((g) => g.id === garageId)) return notFound('Garage', garageId);
+    return ok(
+      this.rateList
+        .filter((r) => r.garageId === garageId)
+        .map(({ spaceType, paisePerHour }) => ({ spaceType, paisePerHour })),
+    );
+  }
+
+  quote(spaceId: number, minutes: number): DemoResult<Quote> {
+    const space = this.spaces.get(spaceId);
+    if (!space) return notFound('Space', spaceId);
+    const perHour = this.rateFor(space);
+    if (perHour === null)
+      return conflict(`No rate is set for ${space.type} spaces in this garage.`);
+    return ok({
+      spaceId,
+      spaceType: space.type,
+      minutes,
+      paisePerHour: perHour,
+      amountPaise: amountFor(perHour, minutes),
+    });
+  }
+
+  pay(reservationId: number, method: PaymentMethod, token?: string): DemoResult<Reservation> {
+    const found = this.manageable(reservationId, token, 'pay for');
+    if ('error' in found) return found;
+    const reservation = found.data;
+    if (reservation.paymentStatus !== 'UNPAID') {
+      return conflict(`Reservation ${reservationId} is already ${reservation.paymentStatus}`);
+    }
+    if (reservation.status === 'CANCELLED' || reservation.status === 'EXPIRED') {
+      return conflict(
+        `Reservation ${reservationId} is ${reservation.status}; there is nothing to pay`,
+      );
+    }
+    const now = this.now();
+    const day = now.toLocaleDateString('en-CA', { timeZone: GARAGE_TIME_ZONE }).replaceAll('-', '');
+    reservation.paymentStatus = 'PAID';
+    reservation.receiptNumber = `PP-${day}-${String(reservationId).padStart(6, '0')}`;
+    this.payments.set(reservationId, { method, paidAt: now.toISOString() });
+    return ok({ ...reservation });
+  }
+
+  receipt(reservationId: number, token?: string): DemoResult<Receipt> {
+    const found = this.manageable(reservationId, token, 'see the receipt of');
+    if ('error' in found) return found;
+    const r = found.data;
+    const payment = this.payments.get(reservationId);
+    if (!r.receiptNumber || !payment) {
+      return fail({
+        status: 404,
+        title: 'Not found',
+        detail: `No receipt yet: reservation ${reservationId} is not paid`,
+      });
+    }
+    const space = this.spaces.get(r.spaceId)!;
+    const level = this.levelList.find((l) => l.id === space.levelId);
+    const garage = this.garageList.find((g) => g.id === level?.garageId);
+    return ok({
+      receiptNumber: r.receiptNumber,
+      reservationId: r.id,
+      paidAt: payment.paidAt,
+      method: payment.method,
+      paymentStatus: r.paymentStatus,
+      garageName: garage?.name ?? '',
+      garageCity: garage?.city ?? '',
+      spaceCode: r.spaceCode,
+      spaceType: space.type,
+      driverName: r.driverName,
+      plate: r.plate,
+      startsAt: r.startsAt,
+      expiresAt: r.expiresAt,
+      minutes: Math.round((Date.parse(r.expiresAt) - Date.parse(r.startsAt)) / 60_000),
+      totalPaise: r.amountPaise,
+      gstPaise: gstIn(r.amountPaise),
+      gstPercent: GST_PERCENT,
+    });
+  }
+
+  private rateFor(space: Space): number | null {
+    const garageId = this.levelList.find((l) => l.id === space.levelId)?.garageId;
+    return (
+      this.rateList.find((r) => r.garageId === garageId && r.spaceType === space.type)
+        ?.paisePerHour ?? null
+    );
+  }
+
+  /** The reservation, if the caller may manage it (as for cancelling). */
+  private manageable(
+    reservationId: number,
+    token: string | undefined,
+    verb: string,
+  ): DemoResult<Reservation> {
+    const userId = this.userIdFor(token);
+    if (token && userId === null) return unauthorized(token);
+    const reservation = this.reservations.find((r) => r.id === reservationId);
+    if (!reservation) return notFound('Reservation', reservationId);
+    const owner = this.owners.get(reservationId);
+    if (owner !== undefined && owner !== userId) {
+      return fail({
+        status: 403,
+        title: 'Forbidden',
+        detail: `Only the account that made reservation ${reservationId} can ${verb} it.`,
+      });
+    }
+    return ok(reservation);
   }
 
   hourly(garageId: number, date: string): DemoResult<HourlyOccupancy> {

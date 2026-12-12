@@ -19,6 +19,9 @@ import type {
   HourlyOccupancy,
   Level,
   LoginRequest,
+  PaymentMethod,
+  Quote,
+  Receipt,
   RegisterRequest,
   Reservation,
   SimulatorSettings,
@@ -112,6 +115,22 @@ export const parkpulseApi = createApi({
       query: (body) => ({ url: '/api/reservations', method: 'POST', body }),
       invalidatesTags: ['Reservations'],
     }),
+    getQuote: build.query<Quote, { spaceId: number; minutes: number }>({
+      query: (params) => ({ url: '/api/reservations/quote', params }),
+    }),
+    /** Simulated checkout: always succeeds, no payment details are sent. */
+    pay: build.mutation<Reservation, { id: number; method: PaymentMethod }>({
+      query: ({ id, method }) => ({
+        url: `/api/reservations/${id}/pay`,
+        method: 'POST',
+        body: { method },
+      }),
+      invalidatesTags: ['Reservations'],
+    }),
+    getReceipt: build.query<Receipt, number>({
+      query: (id) => `/api/reservations/${id}/receipt`,
+      providesTags: ['Reservations'],
+    }),
     cancelReservation: build.mutation<null, number>({
       query: (id) => ({ url: `/api/reservations/${id}`, method: 'DELETE' }),
       invalidatesTags: ['Reservations'],
@@ -140,6 +159,9 @@ export const {
   useGetSpaceSlotsQuery,
   useReserveMutation,
   useCancelReservationMutation,
+  useGetQuoteQuery,
+  usePayMutation,
+  useGetReceiptQuery,
   useGetSimulatorQuery,
   useUpdateSimulatorMutation,
 } = parkpulseApi;

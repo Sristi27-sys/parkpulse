@@ -59,3 +59,9 @@ export function toLocalInput(date: Date): string {
     `T${pad(date.getHours())}:${pad(date.getMinutes())}`
   );
 }
+
+/** "₹20", or "₹13.50" when there are paise. */
+export function rupees(paise: number): string {
+  const value = paise / 100;
+  return `₹${Number.isInteger(value) ? value.toLocaleString('en-IN') : value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
