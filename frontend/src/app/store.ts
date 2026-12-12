@@ -2,31 +2,47 @@ import { combineReducers, configureStore } from '@reduxjs/toolkit';
 import { parkpulseApi } from '../api/parkpulseApi';
 import { authReducer, loadSession, saveSession, type AuthState } from '../auth/authSlice';
 import { connectionReducer, type ConnectionState } from '../connection/connectionSlice';
+import {
+  loadWatchState,
+  saveWatchState,
+  watchReducer,
+  type WatchState,
+} from '../notifications/watchSlice';
 
 const rootReducer = combineReducers({
   connection: connectionReducer,
   auth: authReducer,
+  watch: watchReducer,
   [parkpulseApi.reducerPath]: parkpulseApi.reducer,
 });
 
 export type RootState = ReturnType<typeof rootReducer>;
 
 /**
- * The session is restored from localStorage unless the caller passes one (tests), and every
- * sign-in or sign-out is written back.
+ * The session and space watches are restored from localStorage unless the caller passes them
+ * (tests), and every change is written back.
  */
-export function makeStore(preloaded?: { connection?: ConnectionState; auth?: AuthState }) {
+export function makeStore(preloaded?: {
+  connection?: ConnectionState;
+  auth?: AuthState;
+  watch?: WatchState;
+}) {
   const store = configureStore({
     reducer: rootReducer,
-    preloadedState: { auth: { session: loadSession() }, ...preloaded },
+    preloadedState: { auth: { session: loadSession() }, watch: loadWatchState(), ...preloaded },
     middleware: (getDefault) => getDefault().concat(parkpulseApi.middleware),
   });
   let saved = store.getState().auth.session;
+  let savedWatch = store.getState().watch;
   store.subscribe(() => {
-    const session = store.getState().auth.session;
-    if (session !== saved) {
-      saved = session;
-      saveSession(session);
+    const { auth, watch } = store.getState();
+    if (auth.session !== saved) {
+      saved = auth.session;
+      saveSession(auth.session);
+    }
+    if (watch !== savedWatch) {
+      savedWatch = watch;
+      saveWatchState(watch);
     }
   });
   return store;

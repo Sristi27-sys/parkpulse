@@ -1,9 +1,12 @@
 import { useEffect } from 'react';
+import { useStore } from 'react-redux';
 import { parkpulseApi } from '../api/parkpulseApi';
 import { useAppDispatch, useAppSelector } from '../app/hooks';
+import type { RootState } from '../app/store';
+import { selectSession } from '../auth/authSlice';
 import { API_URL, DEMO_RETRY_MS, HEALTH_TIMEOUT_MS, WS_URL } from '../config';
 import { demoBackend } from '../demo/demoBackend';
-import { connectLive, disconnectLive } from '../live/stompClient';
+import { connectLive, disconnectLive, refreshLiveAuth } from '../live/stompClient';
 import { socketChanged, wentDemo, wentLive } from './connectionSlice';
 import { isApiUp } from './health';
 
@@ -15,6 +18,8 @@ import { isApiUp } from './health';
 export function useConnectionManager(): void {
   const dispatch = useAppDispatch();
   const mode = useAppSelector((s) => s.connection.mode);
+  const token = useAppSelector((s) => selectSession(s)?.token);
+  const store = useStore<RootState>();
 
   // Probe, then retry while in demo mode. Once live, stop probing.
   useEffect(() => {
@@ -49,11 +54,22 @@ export function useConnectionManager(): void {
       demoBackend.start();
       return () => demoBackend.stop();
     }
-    connectLive(WS_URL, (status) => {
-      dispatch(socketChanged(status));
-      // STOMP does not replay events missed while (re)connecting: refetch what the map shows.
-      if (status === 'connected') dispatch(parkpulseApi.util.invalidateTags(['Spaces', 'Summary']));
-    });
+    connectLive(
+      WS_URL,
+      (status) => {
+        dispatch(socketChanged(status));
+        // STOMP does not replay messages missed while (re)connecting: refetch what they update.
+        if (status === 'connected') {
+          dispatch(parkpulseApi.util.invalidateTags(['Spaces', 'Summary', 'Notifications']));
+        }
+      },
+      () => selectSession(store.getState())?.token,
+    );
     return () => disconnectLive();
-  }, [mode, dispatch]);
+  }, [mode, dispatch, store]);
+
+  // Signing in or out changes who the socket belongs to.
+  useEffect(() => {
+    if (mode === 'live') refreshLiveAuth();
+  }, [mode, token]);
 }

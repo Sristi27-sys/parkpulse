@@ -20,6 +20,7 @@ import { GARAGE_ID } from '../config';
 import { useLiveSpaces, useLiveSummary } from '../live/useLiveSpaces';
 import { FloorMap } from '../map/FloorMap';
 import { Legend, SummaryCards } from '../map/SummaryCards';
+import { WatchDialog } from '../notifications/WatchDialog';
 import { ReserveDialog } from '../reservations/ReserveDialog';
 
 export default function LiveMapPage() {
@@ -48,7 +49,7 @@ export default function LiveMapPage() {
         <Typography variant="h1">Live floor map</Typography>
         <Typography color="text.secondary">
           Spaces change colour the moment a sensor reports a car arriving or leaving. Click a green
-          space to reserve it.
+          space to reserve it, or a taken one to get an alert when it frees up.
         </Typography>
       </Box>
 
@@ -102,12 +103,16 @@ export default function LiveMapPage() {
       </Card>
 
       <ReserveDialog
-        space={selected}
+        space={selected?.status === 'FREE' ? selected : null}
         onClose={() => setSelected(null)}
         onReserved={(reservation) => {
           setSelected(null);
           setReserved(reservation);
         }}
+      />
+      <WatchDialog
+        space={selected && selected.status !== 'FREE' ? selected : null}
+        onClose={() => setSelected(null)}
       />
       <Snackbar open={reserved !== null} autoHideDuration={8000} onClose={() => setReserved(null)}>
         <Alert

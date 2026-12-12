@@ -162,7 +162,7 @@ export function FloorMap({ level, spaces, onSelectSpace }: FloorMapProps) {
       {hover && <SpaceTooltip hover={hover} containerWidth={width} />}
       {compact && (
         <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
-          Drag to pan · use + / − to zoom · tap a green space to reserve
+          Drag to pan · use + / − to zoom · tap a green space to reserve, a taken one for an alert
         </Typography>
       )}
     </Box>
@@ -219,11 +219,9 @@ function SpaceTooltip({ hover, containerWidth }: { hover: Hover; containerWidth:
           {space.type === 'EV' ? 'EV charging' : 'Accessible'}
         </Typography>
       )}
-      {space.status === 'FREE' && (
-        <Typography variant="caption" color="primary" sx={{ display: 'block' }}>
-          Click to reserve
-        </Typography>
-      )}
+      <Typography variant="caption" color="primary" sx={{ display: 'block' }}>
+        {space.status === 'FREE' ? 'Click to reserve' : 'Click for an alert when free'}
+      </Typography>
     </Paper>
   );
 }

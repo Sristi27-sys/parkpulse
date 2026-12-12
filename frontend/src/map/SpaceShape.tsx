@@ -24,7 +24,6 @@ export const SpaceShape = memo(function SpaceShape({
   onHover,
   onSelect,
 }: SpaceShapeProps) {
-  const selectable = space.status === 'FREE';
   const label = space.code.slice(space.code.indexOf('-') + 1); // "L1-A07" -> "A07"
   return (
     <Group
@@ -33,7 +32,7 @@ export const SpaceShape = memo(function SpaceShape({
       onMouseEnter={(e) => {
         onHover(space, e);
         const container = e.target.getStage()?.container();
-        if (container) container.style.cursor = selectable ? 'pointer' : 'default';
+        if (container) container.style.cursor = 'pointer';
       }}
       onMouseMove={(e) => onHover(space, e)}
       onMouseLeave={(e) => {
@@ -41,8 +40,8 @@ export const SpaceShape = memo(function SpaceShape({
         const container = e.target.getStage()?.container();
         if (container) container.style.cursor = 'grab';
       }}
-      onClick={() => selectable && onSelect(space)}
-      onTap={() => selectable && onSelect(space)}
+      onClick={() => onSelect(space)}
+      onTap={() => onSelect(space)}
     >
       <Rect
         name="space"

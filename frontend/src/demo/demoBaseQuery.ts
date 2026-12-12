@@ -28,6 +28,9 @@ export function demoBaseQuery(
   if (method === 'POST' && url === '/api/auth/login')
     return backend.login(request.body as LoginRequest);
   if (method === 'GET' && url === '/api/reservations/mine') return backend.myReservations(token);
+  if (method === 'GET' && url === '/api/notifications') return backend.notificationsFor(token);
+  if (method === 'POST' && url === '/api/notifications/read')
+    return backend.markNotificationsRead(token);
   if (method === 'GET' && (m = url.match(/^\/api\/reservations\/space\/(\d+)\/slots$/)))
     return backend.slots(Number(m[1]));
   if (method === 'GET' && url === '/api/garages') return backend.garages();

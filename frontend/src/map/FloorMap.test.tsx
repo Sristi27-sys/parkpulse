@@ -53,14 +53,14 @@ describe('FloorMap', () => {
     expect(texts).toEqual(expect.arrayContaining(['A01', 'A02', 'A03', '⚡', 'ENTRY ▶']));
   });
 
-  it('opens a reservation only for a FREE space', () => {
+  it('selects any space: free ones to reserve, taken ones to watch', () => {
     const { stage, onSelectSpace } = renderMap();
 
-    stage.findOne('#space-2')?.getParent()?.fire('click');
-    expect(onSelectSpace).not.toHaveBeenCalled();
-
     stage.findOne('#space-1')?.getParent()?.fire('click');
-    expect(onSelectSpace).toHaveBeenCalledWith(spaces[0]);
+    expect(onSelectSpace).toHaveBeenLastCalledWith(spaces[0]);
+
+    stage.findOne('#space-2')?.getParent()?.fire('click');
+    expect(onSelectSpace).toHaveBeenLastCalledWith(spaces[1]);
   });
 
   it('offers zoom controls', () => {

@@ -11,6 +11,7 @@ import type { ConnectionState } from '../connection/connectionSlice';
 import { demoBackend } from '../demo/demoBackend';
 import { demoBaseQuery } from '../demo/demoBaseQuery';
 import type {
+  AppNotification,
   AuthResponse,
   BookingSlot,
   CreateReservation,
@@ -65,7 +66,7 @@ const baseQuery: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryError> =
 export const parkpulseApi = createApi({
   reducerPath: 'api',
   baseQuery,
-  tagTypes: ['Reservations', 'Simulator', 'Spaces', 'Summary'],
+  tagTypes: ['Notifications', 'Reservations', 'Simulator', 'Spaces', 'Summary'],
   endpoints: (build) => ({
     register: build.mutation<AuthResponse, RegisterRequest>({
       query: (body) => ({ url: '/api/auth/register', method: 'POST', body }),
@@ -77,6 +78,15 @@ export const parkpulseApi = createApi({
     getMyReservations: build.query<Reservation[], void>({
       query: () => '/api/reservations/mine',
       providesTags: ['Reservations'],
+    }),
+    /** The signed-in user's latest alerts; NotificationCenter adds live ones to this cache entry. */
+    getNotifications: build.query<AppNotification[], void>({
+      query: () => '/api/notifications',
+      providesTags: ['Notifications'],
+    }),
+    markNotificationsRead: build.mutation<null, void>({
+      query: () => ({ url: '/api/notifications/read', method: 'POST' }),
+      invalidatesTags: ['Notifications'],
     }),
     getGarages: build.query<Garage[], void>({ query: () => '/api/garages' }),
     getLevels: build.query<Level[], number>({
@@ -159,6 +169,8 @@ export const {
   useRegisterMutation,
   useLoginMutation,
   useGetMyReservationsQuery,
+  useGetNotificationsQuery,
+  useMarkNotificationsReadMutation,
   useGetGaragesQuery,
   useGetLevelsQuery,
   useGetSpacesQuery,

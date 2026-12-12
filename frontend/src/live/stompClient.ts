@@ -11,12 +11,31 @@ type Handler = (body: unknown) => void;
 const handlers = new Map<string, Set<Handler>>();
 const subscriptions = new Map<string, StompSubscription>();
 let client: Client | null = null;
+let tokenOf: () => string | undefined = () => undefined;
+let connectedWith: string | undefined;
 
-export function connectLive(url: string, onStatus: (status: SocketStatus) => void): void {
+/** Signed-in users' own alerts; the server routes this to the sessions of the token's user. */
+export const USER_QUEUE = '/user/queue/notifications';
+
+/**
+ * `getToken` is read on every (re)connect: a bearer token on CONNECT ties the session to that user,
+ * so {@link USER_QUEUE} reaches them. Without one the session is anonymous (public topics only).
+ */
+export function connectLive(
+  url: string,
+  onStatus: (status: SocketStatus) => void,
+  getToken: () => string | undefined = () => undefined,
+): void {
   if (client) return;
+  tokenOf = getToken;
   onStatus('connecting');
   client = new Client({
     brokerURL: url,
+    beforeConnect: () => {
+      connectedWith = tokenOf();
+      if (client)
+        client.connectHeaders = connectedWith ? { Authorization: `Bearer ${connectedWith}` } : {};
+    },
     heartbeatIncoming: 10_000,
     heartbeatOutgoing: 10_000,
     reconnectDelay: 1_000,
@@ -34,6 +53,15 @@ export function connectLive(url: string, onStatus: (status: SocketStatus) => voi
     onStompError: (frame) => console.warn('STOMP error', frame.headers.message),
   });
   client.activate();
+}
+
+/** After a sign-in or sign-out, reconnect so the server sees the new token (or none). */
+export function refreshLiveAuth(): void {
+  const current = client;
+  if (!current?.active || tokenOf() === connectedWith) return;
+  void current.deactivate().then(() => {
+    if (client === current) current.activate();
+  });
 }
 
 export function disconnectLive(): void {

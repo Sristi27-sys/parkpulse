@@ -63,6 +63,15 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
             """)
     List<Reservation> findLiveBySpaceEndingAfter(@Param("spaceId") Long spaceId, @Param("now") Instant now);
 
+    /** Signed-in users' held reservations that end by {@code by} and have not been warned yet. */
+    @Query("""
+            select r.id from Reservation r
+            where r.status = com.parkpulse.reservation.ReservationStatus.ACTIVE
+              and r.userId is not null and r.expiryWarnedAt is null
+              and r.expiresAt > :now and r.expiresAt <= :by
+            """)
+    List<Long> findIdsToWarn(@Param("now") Instant now, @Param("by") Instant by);
+
     @Query("select r from Reservation r join fetch r.space where r.checkInCode = :code")
     java.util.Optional<Reservation> findByCheckInCode(@Param("code") String code);
 }

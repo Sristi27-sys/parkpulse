@@ -176,7 +176,7 @@ All endpoints are under `/api` and errors are RFC 9457 ProblemDetail.
 | GET | `/garages/{id}/analytics/hourly?date=` | Occupancy % per hour for a day |
 | GET / PUT | `/simulator` | Read or change the simulator (`enabled`, `eventsPerSecond`) |
 
-STOMP endpoint `/ws` (native WebSocket): `/topic/levels/{levelId}/spaces` and `/topic/garages/{id}/summary`.
+STOMP endpoint `/ws` (native WebSocket): `/topic/levels/{levelId}/spaces` and `/topic/garages/{id}/summary`. Connect with `Authorization: Bearer <token>` in the STOMP CONNECT headers to also receive your booking alerts on `/user/queue/notifications` (the inbox is `GET /api/notifications`).
 
 ## Testing
 

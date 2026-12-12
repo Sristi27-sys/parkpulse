@@ -283,17 +283,19 @@ public class ReservationService {
         return reservations.findScheduledIdsStartingBy(now.plus(HOLD_LEAD));
     }
 
+    /** @return true if the reservation was held and its space has now been released */
     @Transactional
-    public void expire(Long reservationId, Instant now) {
+    public boolean expire(Long reservationId, Instant now) {
         Reservation reservation = find(reservationId);
         if (reservation.getExpiresAt().isAfter(now)) {
-            return; // clock skew: not due yet
+            return false; // clock skew: not due yet
         }
         boolean held = reservation.getStatus() == ReservationStatus.ACTIVE;
         reservation.expire();
         if (held) {
             release(reservation.getSpace(), now);
         }
+        return held;
     }
 
     /**

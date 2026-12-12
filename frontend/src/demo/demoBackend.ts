@@ -1,4 +1,5 @@
 import type {
+  AppNotification,
   AuthResponse,
   BookingSlot,
   CreateReservation,
@@ -41,10 +42,14 @@ export type DemoResult<T> = { data: T } | { error: { status: number; data: Probl
 
 export type SpaceListener = (levelId: number, update: SpaceUpdate) => void;
 export type SummaryListener = (summary: GarageSummary) => void;
+export type NotificationListener = (userId: number, notification: AppNotification) => void;
 
 const TICK_MS = 250;
 const DEMO_TOKEN_TTL_MS = 12 * 60 * 60_000;
 const SUMMARY_THROTTLE_MS = 1_000;
+/** Matches the API: warn a signed-in driver this long before their hold ends. */
+export const WARN_BEFORE_MS = 2 * 60_000;
+const INBOX_SIZE = 30;
 
 /**
  * Stands in for the API when it is asleep: the same endpoints, the same rules (only FREE spaces
@@ -71,6 +76,11 @@ export class DemoBackend {
   private timer: ReturnType<typeof setInterval> | null = null;
   private readonly spaceListeners = new Set<SpaceListener>();
   private readonly summaryListeners = new Map<SummaryListener, number>();
+  private readonly notificationListeners = new Set<NotificationListener>();
+  private notifications: (AppNotification & { userId: number })[] = [];
+  private nextNotificationId = 1;
+  /** Reservations whose "hold ends soon" warning went out. */
+  private readonly warned = new Set<number>();
   private summaryTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly now: () => Date;
   private readonly random: Random;
@@ -138,6 +148,62 @@ export class DemoBackend {
         .sort((a, b) => b.startsAt.localeCompare(a.startsAt))
         .map((r) => ({ ...r })),
     );
+  }
+
+  notificationsFor(token: string | undefined): DemoResult<AppNotification[]> {
+    const userId = this.userIdFor(token);
+    if (userId === null) return unauthorized(token);
+    return ok(
+      this.notifications
+        .filter((n) => n.userId === userId)
+        .slice(0, INBOX_SIZE)
+        .map((n) => ({
+          id: n.id,
+          kind: n.kind,
+          title: n.title,
+          body: n.body,
+          reservationId: n.reservationId,
+          createdAt: n.createdAt,
+          read: n.read,
+        })),
+    );
+  }
+
+  markNotificationsRead(token: string | undefined): DemoResult<null> {
+    const userId = this.userIdFor(token);
+    if (userId === null) return unauthorized(token);
+    for (const n of this.notifications) if (n.userId === userId) n.read = true;
+    return ok(null);
+  }
+
+  /** Alerts for signed-in demo users, the stand-in for the STOMP user queue. */
+  onNotification(listener: NotificationListener): () => void {
+    this.notificationListeners.add(listener);
+    return () => this.notificationListeners.delete(listener);
+  }
+
+  /** Mirrors ReservationAlerts in the API: only bookings made while signed in are notified. */
+  private notify(
+    reservation: Reservation,
+    kind: AppNotification['kind'],
+    title: string,
+    body: string,
+    now: Date,
+  ): void {
+    const userId = this.owners.get(reservation.id);
+    if (userId === undefined) return;
+    const notification: AppNotification = {
+      id: this.nextNotificationId++,
+      kind,
+      title,
+      body,
+      reservationId: reservation.id,
+      createdAt: now.toISOString(),
+      read: false,
+    };
+    this.notifications.unshift({ ...notification, userId });
+    this.notifications = this.notifications.slice(0, 200);
+    this.notificationListeners.forEach((listener) => listener(userId, { ...notification }));
   }
 
   private issue(user: User): AuthResponse {
@@ -492,6 +558,7 @@ export class DemoBackend {
   tick(): void {
     const now = this.now();
     this.holdDue(now);
+    this.warnExpiring(now);
     this.expireDue(now);
     if (!this.settings.enabled) {
       this.owed = 0;
@@ -536,8 +603,36 @@ export class DemoBackend {
       if (isLive(reservation) && new Date(reservation.expiresAt) <= now) {
         const held = reservation.status === 'ACTIVE';
         reservation.status = 'EXPIRED';
-        if (held) this.release(reservation, now);
+        if (held) {
+          this.release(reservation, now);
+          this.notify(
+            reservation,
+            'EXPIRED',
+            `Hold on ${reservation.spaceCode} expired`,
+            `The car did not arrive by ${clockTime(reservation.expiresAt)}, so the space was ` +
+              'released. Book again from the live map.',
+            now,
+          );
+        }
       }
+    }
+  }
+
+  /** Warns signed-in drivers whose held space is released in two minutes unless they arrive. */
+  warnExpiring(now: Date = this.now()): void {
+    for (const reservation of this.reservations) {
+      const left = Date.parse(reservation.expiresAt) - now.getTime();
+      if (reservation.status !== 'ACTIVE' || left <= 0 || left > WARN_BEFORE_MS) continue;
+      if (this.warned.has(reservation.id) || !this.owners.has(reservation.id)) continue;
+      this.warned.add(reservation.id);
+      const minutes = Math.max(1, Math.floor(left / 60_000) + 1);
+      this.notify(
+        reservation,
+        'EXPIRING',
+        `Hold on ${reservation.spaceCode} ends in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`,
+        `Arrive and check in before ${clockTime(reservation.expiresAt)}, or the space is released.`,
+        now,
+      );
     }
   }
 
@@ -554,6 +649,14 @@ export class DemoBackend {
       if (space.status === 'FREE') {
         reservation.status = 'ACTIVE';
         this.setStatus(space, 'RESERVED', now);
+        this.notify(
+          reservation,
+          'HELD',
+          `Space ${space.code} is held for you`,
+          `Your booking has started. Check in before ${clockTime(reservation.expiresAt)} or the ` +
+            'space is released.',
+          now,
+        );
         continue;
       }
       const alternative = this.alternativeFor(reservation, space);
@@ -564,6 +667,14 @@ export class DemoBackend {
       reservation.levelId = alternative.levelId;
       reservation.status = 'ACTIVE';
       this.setStatus(alternative, 'RESERVED', now);
+      this.notify(
+        reservation,
+        'MOVED',
+        `Your booking moved to ${alternative.code}`,
+        `A car was parked in ${reservation.movedFromCode}, so we held ${alternative.code} instead ` +
+          `(same type, nearest free). Check in before ${clockTime(reservation.expiresAt)}.`,
+        now,
+      );
     }
   }
 
@@ -690,6 +801,15 @@ function isLive(r: Reservation): boolean {
 }
 
 /** "12 Dec, 17:00" in garage time, as in the API's messages. */
+function clockTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone: GARAGE_TIME_ZONE,
+  });
+}
+
 function slotTime(iso: string): string {
   return new Date(iso).toLocaleString('en-GB', {
     day: 'numeric',

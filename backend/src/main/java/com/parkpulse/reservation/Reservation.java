@@ -85,6 +85,10 @@ public class Reservation {
     @Column(name = "check_in_code", nullable = false, length = 12)
     private String checkInCode = CheckInCodes.next();
 
+    /** When the "hold ends soon" warning went out; null until then. */
+    @Column(name = "expiry_warned_at")
+    private Instant expiryWarnedAt;
+
     protected Reservation() {
     }
 
@@ -125,6 +129,10 @@ public class Reservation {
     }
 
     /** The slot is about to start: from now on the space is held. */
+    public void markExpiryWarned(Instant at) {
+        this.expiryWarnedAt = at;
+    }
+
     public void activate() {
         transition(ReservationStatus.ACTIVE, ReservationStatus.SCHEDULED);
     }

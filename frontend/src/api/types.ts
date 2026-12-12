@@ -83,6 +83,20 @@ export interface Reservation {
   checkInCode: string;
 }
 
+/** Server alerts about a booking, plus FREE: a watched space freed up (raised in the browser). */
+export type NotificationKind = 'HELD' | 'EXPIRING' | 'EXPIRED' | 'MOVED' | 'FREE';
+
+/** An alert in the bell menu; signed-in users also get them live on /user/queue/notifications. */
+export interface AppNotification {
+  id: number;
+  kind: NotificationKind;
+  title: string;
+  body: string;
+  reservationId: number | null;
+  createdAt: string;
+  read: boolean;
+}
+
 export type PaymentStatus = 'UNPAID' | 'PAID' | 'REFUNDED';
 export type PaymentMethod = 'UPI' | 'CARD' | 'WALLET';
 
