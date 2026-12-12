@@ -22,8 +22,9 @@ flowchart LR
    - Region: pick **AWS Asia Pacific (Singapore)**, the same region as the Render service, so
      queries stay fast.
    - Postgres version: **16**.
-2. Create a database named **`parkpulse`**. You can rename the default one or add a new one under
-   *Databases*.
+2. Use the default database, **`neondb`**, or add one named `parkpulse` under *Databases*. The
+   examples below use `neondb`. Neon may create the project on a newer Postgres (18); that works,
+   and Flyway only logs a "Flyway upgrade recommended" warning.
 3. Open **Connect**. Untick *Connection pooling* to get the **direct** host (the one without
    `-pooler`), then copy the **host**, **user** and **password**.
    > Use the direct host. The pooled endpoint runs PgBouncer in transaction mode, which does not
@@ -34,10 +35,10 @@ flowchart LR
    variables:
 
    ```text
-   jdbc:postgresql://<host>/parkpulse?sslmode=require
+   jdbc:postgresql://<host>/neondb?sslmode=require
    ```
 
-   For example: `jdbc:postgresql://ep-cool-name-123456.ap-southeast-1.aws.neon.tech/parkpulse?sslmode=require`
+   For example: `jdbc:postgresql://ep-cool-name-123456.ap-southeast-1.aws.neon.tech/neondb?sslmode=require`
 
 You don't need to create any tables. On first start, Flyway creates the schema (`V1`), the
 garage, levels and spaces (`V2`), and a week of history for the analytics page (`V3`).
@@ -52,7 +53,7 @@ garage, levels and spaces (`V2`), and a week of history for the analytics page (
 
    | Key | Value |
    |---|---|
-   | `SPRING_DATASOURCE_URL` | `jdbc:postgresql://<neon-host>/parkpulse?sslmode=require` |
+   | `SPRING_DATASOURCE_URL` | `jdbc:postgresql://<neon-host>/neondb?sslmode=require` |
    | `SPRING_DATASOURCE_USERNAME` | the Neon user |
    | `SPRING_DATASOURCE_PASSWORD` | the Neon password |
    | `APP_CORS_ALLOWED_ORIGINS` | `https://sristi27-sys.github.io,http://localhost:5173` |
@@ -107,6 +108,8 @@ Without the CLI, open *Actions → Frontend → Run workflow* on `main`.
 | Always in demo mode, even when `/api/actuator/health` works in a new tab | CORS: `APP_CORS_ALLOWED_ORIGINS` on Render must contain exactly `https://sristi27-sys.github.io`. The browser console shows a CORS error on `/api/actuator/health`. |
 | Live data loads but the badge stays on **Connecting / Reconnecting** | `VITE_WS_URL` is wrong. It must be `wss://` (not `ws://`) and end in `/ws`. Rebuild the frontend after changing it. |
 | Render deploy fails its health check | Open the service *Logs*. `Connection refused` or `password authentication failed` means the `SPRING_DATASOURCE_*` values are wrong. An SSL error means `?sslmode=require` is missing. |
+| `UnknownHostException` in the Render log | The host in `SPRING_DATASOURCE_URL` is wrong, for example a placeholder such as `<host>` left in. Paste the real Neon host (`ep-…neon.tech`) and redeploy. |
+| The API starts locally but not in the Docker image | The image runs a JRE, which leaves out some JDK modules (for example `jdk.random`). CI's *Image starts and reports UP* step runs the real image to catch this before Render does. |
 | `FlywayValidateException: checksum mismatch` | An applied migration file was edited. Never edit `V1`–`V3`; add a new `V4__….sql` instead. |
 | Analytics shows 0% before a certain time today | Expected on deploy day: history is seeded for the previous 7 days, and today's data starts when the API first ran. |
 | The first page load takes a minute | The free Render plan sleeps after 15 minutes idle. Demo mode covers the wait. Neon also suspends idle databases, which adds about a second to the first query. |

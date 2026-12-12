@@ -14,7 +14,7 @@ services:
     autoDeployTrigger: commit # deploy on every push to main
     envVars:
       # Values are entered in the Render dashboard, never committed.
-      - key: SPRING_DATASOURCE_URL # jdbc:postgresql://<neon-host>/parkpulse?sslmode=require
+      - key: SPRING_DATASOURCE_URL # jdbc:postgresql://<neon-host>/neondb?sslmode=require
         sync: false
       - key: SPRING_DATASOURCE_USERNAME
         sync: false

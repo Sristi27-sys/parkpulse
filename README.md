@@ -14,6 +14,10 @@ reserving the same space at the same moment can never both succeed.
 
 ### ▶ [Live demo](https://sristi27-sys.github.io/parkpulse/)
 
+**API:** [Swagger UI](https://parkpulse-api-65o4.onrender.com/api/swagger-ui.html) ·
+[health](https://parkpulse-api-65o4.onrender.com/api/actuator/health) · hosted on Render (Singapore)
+with PostgreSQL on Neon
+
 > The API runs on a free plan that sleeps when idle and takes **about a minute to wake up**. Until
 > it answers, the app runs on demo data in your browser (you'll see a **Demo** badge). It switches to
 > live data by itself, with no reload needed.
