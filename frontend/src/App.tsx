@@ -6,11 +6,17 @@ import {
   Typography,
   useMediaQuery,
 } from '@mui/material';
-import { lazy, Suspense, useMemo } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { Route, Routes } from 'react-router';
 import { useAppSelector } from './app/hooks';
 import { useConnectionManager } from './connection/useConnectionManager';
 import { AppLayout } from './layout/AppLayout';
+import {
+  ColorModeContext,
+  readColorMode,
+  saveColorMode,
+  type ColorModePreference,
+} from './layout/colorMode';
 import LiveMapPage from './pages/LiveMapPage';
 import { makeTheme } from './theme';
 
@@ -22,12 +28,26 @@ const AboutPage = lazy(() => import('./pages/AboutPage'));
 
 export default function App() {
   const prefersDark = useMediaQuery('(prefers-color-scheme: dark)');
-  const theme = useMemo(() => makeTheme(prefersDark ? 'dark' : 'light'), [prefersDark]);
+  const [mode, setModeState] = useState<ColorModePreference>(readColorMode);
+  const colorMode = useMemo(
+    () => ({
+      mode,
+      setMode: (next: ColorModePreference) => {
+        saveColorMode(next);
+        setModeState(next);
+      },
+    }),
+    [mode],
+  );
+  const paletteMode = mode === 'system' ? (prefersDark ? 'dark' : 'light') : mode;
+  const theme = useMemo(() => makeTheme(paletteMode), [paletteMode]);
   return (
-    <ThemeProvider theme={theme}>
-      <CssBaseline />
-      <ConnectionGate />
-    </ThemeProvider>
+    <ColorModeContext value={colorMode}>
+      <ThemeProvider theme={theme}>
+        <CssBaseline />
+        <ConnectionGate />
+      </ThemeProvider>
+    </ColorModeContext>
   );
 }
 

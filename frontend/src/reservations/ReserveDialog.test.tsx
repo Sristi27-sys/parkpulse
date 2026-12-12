@@ -110,9 +110,11 @@ describe('ReserveDialog', () => {
     const { onReserved, dialog } = renderDialog(taken);
     const user = await fillIn(dialog, 'Asha', 'UP16AB1234');
 
-    expect(
-      await within(dialog).findByText(new RegExp(`${taken.code} was just taken`)),
-    ).toBeInTheDocument();
+    const warning = await within(dialog).findByText(new RegExp(`${taken.code} was just taken`));
+    // The warning takes the intro's fixed slot instead of pushing the fields down.
+    const notice = within(dialog).getByTestId('reserve-notice');
+    expect(notice).toContainElement(warning);
+    expect(within(notice).queryByText(/turns amber/)).not.toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Reserve' })).toBeDisabled();
 
     const offer = within(dialog).getByRole('button', { name: /^Take L1-/ });

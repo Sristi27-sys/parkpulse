@@ -1,5 +1,6 @@
 import {
   Alert,
+  Box,
   Button,
   Dialog,
   DialogActions,
@@ -20,6 +21,8 @@ import { readDriverName, readPlate, rememberDriver } from './plateStorage';
 import { validateReservation, type ReservationErrors, type ReservationFields } from './validation';
 
 const MINUTE_OPTIONS = [15, 30, 45, 60, 90, 120];
+/** Tall enough for a two-line alert with an action button, the largest thing the slot shows. */
+const NOTICE_MIN_HEIGHT = 72;
 
 interface ReserveDialogProps {
   space: Space | null;
@@ -103,30 +106,41 @@ function ReserveForm({
       <DialogTitle>Reserve {target.code}</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
-          <Typography variant="body2" color="text.secondary">
-            The space is held for you and turns amber on everyone’s map.
-            {target.type === 'EV' && ' It has an EV charger.'}
-            {target.type === 'ACCESSIBLE' && ' It is an accessible space.'}
-          </Typography>
-          {taken ? (
-            <Alert
-              severity="warning"
-              action={
-                alternative && (
-                  <Button color="inherit" size="small" onClick={() => switchTo(alternative)}>
-                    Take {alternative.code}
-                  </Button>
-                )
-              }
-            >
-              {target.code} was just taken ({statusLabels[live.status].toLowerCase()}).{' '}
-              {alternative
-                ? `${alternative.code} is the nearest free space.`
-                : 'No free spaces are left on this level.'}
-            </Alert>
-          ) : (
-            serverError && <Alert severity="error">{serverError}</Alert>
-          )}
+          {/* One fixed-height slot for the intro or a warning, so when the space is taken mid-form
+              the fields (and the pointer over them) do not jump down. */}
+          <Box
+            data-testid="reserve-notice"
+            sx={{ minHeight: NOTICE_MIN_HEIGHT, display: 'flex', alignItems: 'center' }}
+          >
+            {taken ? (
+              <Alert
+                severity="warning"
+                sx={{ width: '100%' }}
+                action={
+                  alternative && (
+                    <Button color="inherit" size="small" onClick={() => switchTo(alternative)}>
+                      Take {alternative.code}
+                    </Button>
+                  )
+                }
+              >
+                {target.code} was just taken ({statusLabels[live.status].toLowerCase()}).{' '}
+                {alternative
+                  ? `Nearest free: ${alternative.code}.`
+                  : 'No free spaces are left on this level.'}
+              </Alert>
+            ) : serverError ? (
+              <Alert severity="error" sx={{ width: '100%' }}>
+                {serverError}
+              </Alert>
+            ) : (
+              <Typography variant="body2" color="text.secondary">
+                The space is held for you and turns amber on everyone’s map.
+                {target.type === 'EV' && ' It has an EV charger.'}
+                {target.type === 'ACCESSIBLE' && ' It is an accessible space.'}
+              </Typography>
+            )}
+          </Box>
           <TextField
             label="Driver name"
             value={fields.driverName}
