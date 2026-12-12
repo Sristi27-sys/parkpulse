@@ -1,16 +1,16 @@
-const env = import.meta.env;
+// `||`, not `??`: CI passes unset repository variables as empty strings.
 
 /**
  * Base URL of the Spring Boot API, without a trailing slash. Local dev defaults to
  * http://localhost:8080. A production build without VITE_API_URL runs in demo mode only.
  */
 export const API_URL: string = trimSlash(
-  env.VITE_API_URL ?? (env.DEV ? 'http://localhost:8080' : ''),
+  import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:8080' : ''),
 );
 
 /** STOMP endpoint. Defaults to the API URL with ws(s):// and /ws. */
 export const WS_URL: string =
-  env.VITE_WS_URL ?? (API_URL ? `${API_URL.replace(/^http/, 'ws')}/ws` : '');
+  import.meta.env.VITE_WS_URL || (API_URL ? `${API_URL.replace(/^http/, 'ws')}/ws` : '');
 
 export const GARAGE_ID = 1;
 export const HEALTH_TIMEOUT_MS = 3_000;
