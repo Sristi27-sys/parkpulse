@@ -115,6 +115,15 @@ export const parkpulseApi = createApi({
       query: (body) => ({ url: '/api/reservations', method: 'POST', body }),
       invalidatesTags: ['Reservations'],
     }),
+    getByCheckInCode: build.query<Reservation, string>({
+      query: (code) => `/api/reservations/check-in/${encodeURIComponent(code)}`,
+      providesTags: ['Reservations'],
+    }),
+    /** The driver scanned their pass at the garage: the car has arrived. */
+    checkIn: build.mutation<Reservation, string>({
+      query: (code) => ({ url: '/api/reservations/check-in', method: 'POST', body: { code } }),
+      invalidatesTags: ['Reservations'],
+    }),
     getQuote: build.query<Quote, { spaceId: number; minutes: number }>({
       query: (params) => ({ url: '/api/reservations/quote', params }),
     }),
@@ -160,6 +169,8 @@ export const {
   useReserveMutation,
   useCancelReservationMutation,
   useGetQuoteQuery,
+  useGetByCheckInCodeQuery,
+  useCheckInMutation,
   usePayMutation,
   useGetReceiptQuery,
   useGetSimulatorQuery,

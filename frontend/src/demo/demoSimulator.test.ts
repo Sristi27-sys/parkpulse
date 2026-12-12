@@ -17,6 +17,7 @@ const reservation = (id: number, spaceId: number): Reservation => ({
   amountPaise: 2000,
   paymentStatus: 'UNPAID',
   receiptNumber: null,
+  checkInCode: 'ABCD2345',
 });
 
 /** Always returns the same value, so every random choice is predictable. */

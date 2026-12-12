@@ -52,8 +52,9 @@ class ScheduledBookingIT extends PostgresIntegrationTest {
     void theDatabaseRefusesTwoLiveBookingsOfOneSpaceWithOverlappingSlots() {
         long space = freeSpaceId(jdbc, 0);
         String insert = """
-                insert into reservation (space_id, driver_name, plate, starts_at, expires_at, status)
-                values (?, 'Test', 'UP16AB1234', now() + ?::interval, now() + ?::interval, ?)""";
+                insert into reservation (space_id, driver_name, plate, starts_at, expires_at, status, check_in_code)
+                values (?, 'Test', 'UP16AB1234', now() + ?::interval, now() + ?::interval, ?,
+                        upper(substr(md5(random()::text), 1, 8)))""";
         jdbc.update(insert, space, "2 hours", "3 hours", "SCHEDULED");
         // Back to back is fine, and a cancelled booking does not count.
         jdbc.update(insert, space, "3 hours", "4 hours", "SCHEDULED");

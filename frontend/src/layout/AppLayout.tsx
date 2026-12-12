@@ -9,6 +9,7 @@ import { DemoBanner } from './DemoBanner';
 const NAV = [
   { path: '/', label: 'Live map' },
   { path: '/reservations', label: 'Reservations' },
+  { path: '/check-in', label: 'Check in' },
   { path: '/analytics', label: 'Analytics' },
   { path: '/simulator', label: 'Simulator' },
   { path: '/about', label: 'About' },

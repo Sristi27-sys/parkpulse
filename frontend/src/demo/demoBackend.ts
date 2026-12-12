@@ -230,6 +230,7 @@ export class DemoBackend {
       amountPaise: amountFor(perHour, request.minutes),
       paymentStatus: 'UNPAID',
       receiptNumber: null,
+      checkInCode: newCheckInCode(),
     };
     this.reservations.push(reservation);
     if (userId !== null) this.owners.set(reservation.id, userId);
@@ -278,6 +279,49 @@ export class DemoBackend {
     if (reservation.paymentStatus === 'PAID') reservation.paymentStatus = 'REFUNDED';
     if (held) this.release(reservation, this.now());
     return ok(null);
+  }
+
+  // ---- QR pass check-in -----------------------------------------------------------------------
+
+  byCheckInCode(code: string): DemoResult<Reservation> {
+    const reservation = this.findByCode(code);
+    if (!reservation) return codeNotFound(code);
+    return ok({ ...reservation });
+  }
+
+  checkIn(code: string): DemoResult<Reservation> {
+    const reservation = this.findByCode(code);
+    if (!reservation) return codeNotFound(code);
+    const now = this.now();
+    if (reservation.status === 'SCHEDULED') {
+      if (Date.parse(reservation.startsAt) > now.getTime() + HOLD_LEAD_MS) {
+        return conflict(
+          `Too early: your slot starts at ${slotTime(reservation.startsAt)}. ` +
+            'You can check in from 10 minutes before.',
+        );
+      }
+      this.holdDue(now);
+      if (reservation.status === 'SCHEDULED') {
+        return conflict('Every space is taken right now. Please wait a moment and try again.');
+      }
+    }
+    if (reservation.status === 'FULFILLED') {
+      return conflict('This pass has already been used to check in.');
+    }
+    if (reservation.status !== 'ACTIVE') {
+      return conflict(
+        `This reservation is ${reservation.status.toLowerCase()}, so its pass no longer works.`,
+      );
+    }
+    const space = this.spaces.get(reservation.spaceId);
+    reservation.status = 'FULFILLED';
+    if (space) this.setStatus(space, 'OCCUPIED', now);
+    return ok({ ...reservation });
+  }
+
+  private findByCode(code: string): Reservation | undefined {
+    const wanted = code.replace(/[\s-]/g, '').toUpperCase();
+    return this.reservations.find((r) => r.checkInCode === wanted);
   }
 
   // ---- pricing and the simulated checkout -----------------------------------------------------
@@ -622,6 +666,23 @@ export class DemoBackend {
     );
     return { garageId, levels, totals };
   }
+}
+
+/** Same alphabet as the API: no look-alikes (0/O, 1/I/L). */
+const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
+/** Not from the simulator's (seedable) random source, so codes do not change its sequence. */
+function newCheckInCode(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(8));
+  return Array.from(bytes, (b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join('');
+}
+
+function codeNotFound<T>(code: string): DemoResult<T> {
+  return fail({
+    status: 404,
+    title: 'Not found',
+    detail: `No reservation has the check-in code ${code}`,
+  });
 }
 
 function isLive(r: Reservation): boolean {

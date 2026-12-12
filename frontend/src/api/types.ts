@@ -79,6 +79,8 @@ export interface Reservation {
   amountPaise: number;
   paymentStatus: PaymentStatus;
   receiptNumber: string | null;
+  /** The secret on the QR pass; whoever has it can check in. */
+  checkInCode: string;
 }
 
 export type PaymentStatus = 'UNPAID' | 'PAID' | 'REFUNDED';

@@ -81,6 +81,10 @@ public class Reservation {
     @Column(name = "receipt_number", length = 24)
     private String receiptNumber;
 
+    /** The secret on the QR pass that lets the driver check in. */
+    @Column(name = "check_in_code", nullable = false, length = 12)
+    private String checkInCode = CheckInCodes.next();
+
     protected Reservation() {
     }
 
@@ -233,5 +237,9 @@ public class Reservation {
     @Nullable
     public String getReceiptNumber() {
         return receiptNumber;
+    }
+
+    public String getCheckInCode() {
+        return checkInCode;
     }
 }

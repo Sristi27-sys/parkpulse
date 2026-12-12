@@ -153,6 +153,47 @@ public class ReservationService {
         }
     }
 
+    // ---- QR pass check-in ----------------------------------------------------------------------
+
+    @Transactional(readOnly = true)
+    public ReservationResponse findByCheckInCode(String code) {
+        return ReservationResponse.from(byCode(code));
+    }
+
+    /**
+     * The driver scanned their pass at the garage: the car has arrived. A scheduled booking can check
+     * in from {@link #HOLD_LEAD} before its slot (its space is held first); an earlier or finished
+     * one cannot.
+     */
+    @Transactional
+    public ReservationResponse checkIn(String code) {
+        Reservation reservation = byCode(code);
+        Instant now = clock.instant();
+        if (reservation.getStatus() == ReservationStatus.SCHEDULED) {
+            if (reservation.getStartsAt().isAfter(now.plus(HOLD_LEAD))) {
+                throw new ConflictException("Too early: your slot starts at "
+                        + slotFormat.format(reservation.getStartsAt())
+                        + ". You can check in from 10 minutes before.");
+            }
+            if (holdScheduled(reservation.getId(), now) == HoldOutcome.WAITING) {
+                throw new ConflictException("Every space is taken right now. Please wait a moment and try again.");
+            }
+        }
+        switch (reservation.getStatus()) {
+            case ACTIVE -> { }
+            case FULFILLED -> throw new ConflictException("This pass has already been used to check in.");
+            default -> throw new ConflictException("This reservation is "
+                    + reservation.getStatus().name().toLowerCase(Locale.ROOT) + ", so its pass no longer works.");
+        }
+        fulfil(reservation.getId(), now);
+        return ReservationResponse.from(reservation);
+    }
+
+    private Reservation byCode(String code) {
+        return reservations.findByCheckInCode(CheckInCodes.normalise(code))
+                .orElseThrow(() -> new NotFoundException("No reservation has the check-in code " + code));
+    }
+
     // ---- pricing and the simulated checkout ---------------------------------------------------
 
     @Transactional(readOnly = true)

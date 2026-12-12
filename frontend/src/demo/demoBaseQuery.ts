@@ -33,6 +33,10 @@ export function demoBaseQuery(
   if (method === 'GET' && url === '/api/garages') return backend.garages();
   if (method === 'GET' && (m = url.match(/^\/api\/garages\/(\d+)\/rates$/)))
     return backend.rates(Number(m[1]));
+  if (method === 'GET' && (m = url.match(/^\/api\/reservations\/check-in\/([^/]+)$/)))
+    return backend.byCheckInCode(decodeURIComponent(m[1]!));
+  if (method === 'POST' && url === '/api/reservations/check-in')
+    return backend.checkIn((request.body as { code: string }).code);
   if (method === 'GET' && url === '/api/reservations/quote')
     return backend.quote(Number(params.spaceId), Number(params.minutes));
   if (method === 'POST' && (m = url.match(/^\/api\/reservations\/(\d+)\/pay$/)))

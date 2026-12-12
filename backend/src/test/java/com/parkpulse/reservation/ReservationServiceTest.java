@@ -336,4 +336,44 @@ class ReservationServiceTest {
         assertThat(receipt.minutes()).isEqualTo(30);
         assertThat(receipt.garageName()).isEqualTo("Central Plaza");
     }
+
+    // ---- check-in ------------------------------------------------------------------------------
+
+    @Test
+    void checkingInWithThePassFulfilsTheReservation() {
+        Space space = TestData.space(7L, "L1-A07", SpaceStatus.RESERVED);
+        Reservation r = new Reservation(space, "Asha", "UP16AB1234", NOW, NOW.plusSeconds(1800));
+        ReflectionTestUtils.setField(r, "id", 100L);
+        when(reservations.findById(100L)).thenReturn(Optional.of(r));
+        when(reservations.findByCheckInCode(r.getCheckInCode())).thenReturn(Optional.of(r));
+
+        ReservationResponse checkedIn = service.checkIn(r.getCheckInCode().toLowerCase());
+
+        assertThat(checkedIn.status()).isEqualTo(ReservationStatus.FULFILLED);
+        assertThat(space.getStatus()).isEqualTo(SpaceStatus.OCCUPIED);
+        assertThatThrownBy(() -> service.checkIn(r.getCheckInCode()))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("This pass has already been used to check in.");
+    }
+
+    @Test
+    void aScheduledPassWorksFromTenMinutesBeforeTheSlot() {
+        Reservation early = scheduled(TestData.space(7L, "L1-A07", SpaceStatus.FREE));
+        ReflectionTestUtils.setField(early, "startsAt", NOW.plus(Duration.ofMinutes(30)));
+        when(reservations.findByCheckInCode(early.getCheckInCode())).thenReturn(Optional.of(early));
+        assertThatThrownBy(() -> service.checkIn(early.getCheckInCode()))
+                .isInstanceOf(ConflictException.class)
+                .hasMessageStartingWith("Too early");
+
+        ReflectionTestUtils.setField(early, "startsAt", NOW.plus(Duration.ofMinutes(8)));
+        assertThat(service.checkIn(early.getCheckInCode()).status()).isEqualTo(ReservationStatus.FULFILLED);
+    }
+
+    @Test
+    void codesAreEightUnambiguousCharacters() {
+        for (int i = 0; i < 200; i++) {
+            assertThat(CheckInCodes.next()).matches("[A-HJKMNP-Z2-9]{8}");
+        }
+        assertThat(CheckInCodes.normalise(" abcd-2345 ")).isEqualTo("ABCD2345");
+    }
 }

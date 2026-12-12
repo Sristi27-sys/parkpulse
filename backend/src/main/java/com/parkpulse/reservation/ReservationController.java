@@ -2,6 +2,7 @@ package com.parkpulse.reservation;
 
 import com.parkpulse.account.Caller;
 import com.parkpulse.reservation.ReservationDtos.BookingSlot;
+import com.parkpulse.reservation.ReservationDtos.CheckInRequest;
 import com.parkpulse.reservation.ReservationDtos.CreateReservationRequest;
 import com.parkpulse.reservation.ReservationDtos.PayRequest;
 import com.parkpulse.reservation.ReservationDtos.Quote;
@@ -58,6 +59,21 @@ public class ReservationController {
     public List<ReservationResponse> byPlate(
             @RequestParam @NotBlank @Pattern(regexp = ReservationDtos.PLATE_PATTERN) String plate) {
         return reservationService.findByPlate(plate);
+    }
+
+    @GetMapping("/check-in/{code}")
+    @Operation(summary = "The reservation behind a QR pass's check-in code")
+    @ApiResponse(responseCode = "404", description = "No reservation has this code")
+    public ReservationResponse byCheckInCode(@PathVariable String code) {
+        return reservationService.findByCheckInCode(code);
+    }
+
+    @PostMapping("/check-in")
+    @Operation(summary = "Check in with a QR pass: the car has arrived and the space becomes OCCUPIED")
+    @ApiResponse(responseCode = "404", description = "No reservation has this code")
+    @ApiResponse(responseCode = "409", description = "Too early, already used, cancelled or expired")
+    public ReservationResponse checkIn(@Valid @RequestBody CheckInRequest request) {
+        return reservationService.checkIn(request.code());
     }
 
     @GetMapping("/quote")

@@ -58,18 +58,22 @@ public final class ReservationDtos {
             @Nullable String movedFromCode,
             @Schema(description = "Price in paise, GST included") int amountPaise,
             PaymentStatus paymentStatus,
-            @Nullable String receiptNumber) {
+            @Nullable String receiptNumber,
+            @Schema(description = "Goes on the QR pass; whoever has it can check in") String checkInCode) {
 
         static ReservationResponse from(Reservation r) {
             return new ReservationResponse(r.getId(), r.getSpace().getId(), r.getSpace().getCode(),
                     r.getSpace().getLevelId(), r.getDriverName(), r.getPlate(), r.getStartsAt(),
                     r.getExpiresAt(), r.getStatus(), r.getMovedFromCode(), r.getAmountPaise(),
-                    r.getPaymentStatus(), r.getReceiptNumber());
+                    r.getPaymentStatus(), r.getReceiptNumber(), r.getCheckInCode());
         }
     }
 
     @Schema(description = "What a booking of this space would cost")
     public record Quote(Long spaceId, SpaceType spaceType, int minutes, int paisePerHour, int amountPaise) {
+    }
+
+    public record CheckInRequest(@NotBlank @Size(max = 16) String code) {
     }
 
     public record PayRequest(@NotNull PaymentMethod method) {

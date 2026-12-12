@@ -62,4 +62,7 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
             order by r.startsAt
             """)
     List<Reservation> findLiveBySpaceEndingAfter(@Param("spaceId") Long spaceId, @Param("now") Instant now);
+
+    @Query("select r from Reservation r join fetch r.space where r.checkInCode = :code")
+    java.util.Optional<Reservation> findByCheckInCode(@Param("code") String code);
 }

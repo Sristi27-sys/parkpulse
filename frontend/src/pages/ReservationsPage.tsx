@@ -24,6 +24,7 @@ import type { Reservation, ReservationStatus } from '../api/types';
 import { AuthDialog } from '../auth/AuthDialog';
 import { useSession } from '../auth/useSession';
 import { PayDialog } from '../billing/PayDialog';
+import { PassDialog } from '../checkin/PassDialog';
 import { countdown, rupees, slotLabel, startsIn } from '../format';
 import { useNow } from '../hooks/useNow';
 import { readPlate } from '../reservations/plateStorage';
@@ -169,6 +170,7 @@ function ReservationCard({ reservation: r }: { reservation: Reservation }) {
   const now = useNow(1_000);
   const [cancel, { isLoading, error }] = useCancelReservationMutation();
   const [paying, setPaying] = useState(false);
+  const [showPass, setShowPass] = useState(false);
   const payable =
     r.paymentStatus === 'UNPAID' &&
     r.amountPaise > 0 &&
@@ -215,6 +217,11 @@ function ReservationCard({ reservation: r }: { reservation: Reservation }) {
             {payable && (
               <Button size="small" variant="contained" onClick={() => setPaying(true)}>
                 Pay {rupees(r.amountPaise)}
+              </Button>
+            )}
+            {(active || scheduled) && (
+              <Button size="small" variant="outlined" onClick={() => setShowPass(true)}>
+                Pass
               </Button>
             )}
             {r.receiptNumber && (
@@ -279,6 +286,7 @@ function ReservationCard({ reservation: r }: { reservation: Reservation }) {
             {messageOf(error)}
           </Alert>
         )}
+        <PassDialog reservation={showPass ? r : null} onClose={() => setShowPass(false)} />
         <PayDialog
           reservation={paying ? r : null}
           onClose={() => setPaying(false)}
