@@ -1,4 +1,6 @@
-# Local development stack. Phase 3 adds Kafka (KRaft) and the backend with the `kafka` profile.
+# Local stack: PostgreSQL 16, a single-node Kafka (KRaft) and the API with the `kafka` profile.
+#   docker compose up --build        -> API on http://localhost:8080 (Swagger: /api/swagger-ui.html)
+#   docker compose up postgres       -> just the database, for running the API from your IDE
 services:
   postgres:
     image: postgres:16-alpine
@@ -16,6 +18,49 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  kafka:
+    image: apache/kafka:4.4.0
+    container_name: parkpulse-kafka
+    ports:
+      - '9092:9092' # for clients on the host
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:19092,EXTERNAL://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:19092,EXTERNAL://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+    healthcheck:
+      test: ['CMD-SHELL', '/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1']
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+
+  backend:
+    build: ./backend
+    container_name: parkpulse-api
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: kafka
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/parkpulse
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-parkpulse}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-parkpulse}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+      APP_CORS_ALLOWED_ORIGINS: http://localhost:5173
+    ports:
+      - '8080:8080'
 
 volumes:
   pgdata:
