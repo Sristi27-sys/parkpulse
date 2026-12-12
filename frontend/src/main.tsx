@@ -5,8 +5,10 @@ import { HashRouter } from 'react-router';
 import App from './App';
 import { makeStore } from './app/store';
 import './index.css';
+import { registerServiceWorker } from './pwa/registerServiceWorker';
 
 const store = makeStore();
+registerServiceWorker();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

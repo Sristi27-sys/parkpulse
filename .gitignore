@@ -18,6 +18,9 @@ backend/.mvn/wrapper/maven-wrapper.jar
 node_modules/
 frontend/dist/
 frontend/coverage/
+frontend/dist-e2e/
+frontend/playwright-report/
+frontend/test-results/
 *.tsbuildinfo
 npm-debug.log*
 

@@ -460,7 +460,7 @@ export class DemoBackend {
     const errors = updates.flatMap((u, i) =>
       Number.isInteger(u.paisePerHour) && u.paisePerHour >= 100 && u.paisePerHour <= 100_000
         ? []
-        : [{ field: `rates[${i}].paisePerHour`, message: 'must be between Rs 1 and Rs 1,000' }],
+        : [{ field: `rates[${i}].paisePerHour`, message: 'must be between ₹1 and ₹1,000' }],
     );
     if (new Set(updates.map((u) => u.spaceType)).size !== updates.length) {
       errors.push({ field: 'rates', message: 'must list each kind of space once' });

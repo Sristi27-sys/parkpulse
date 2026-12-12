@@ -41,6 +41,28 @@ took the chosen space; the dialog said so at once and offered the nearest free o
   sensor event log.
 - **Sensor simulator:** rush-hour weighted (09:00–11:00 and 17:00–20:00 local time). Pause it or
   change its speed from the UI. It goes through the same business rules as real users.
+- **Book now or later:** hold a space now, or book a slot up to 7 days ahead. PostgreSQL's
+  exclusion constraint stops overlapping slots; the space is held 10 minutes before the start, and
+  if a car is parked there the booking moves to the nearest free space of the same kind.
+- **Accounts (optional):** sign up to see your bookings in one place and get alerts; guests still
+  book with a name and plate. JWT (HS256) sign-in, BCrypt passwords, rate-limited writes, and an
+  admin role for the simulator and admin page.
+- **Pricing and checkout:** hourly rates per garage and kind of space, GST included, a simulated
+  checkout (UPI, card or wallet; no real payment) and a printable GST receipt. Cancelling a paid
+  booking refunds it.
+- **QR passes and check-in:** every booking has a pass with a QR code. Scan it with the phone
+  camera on the Check in page (or type its 8-character code) when the car arrives.
+- **Alerts:** signed-in drivers hear when their hold starts, ends in 2 minutes, expires or moves,
+  pushed over STOMP to their own queue and kept in an inbox. Anyone can watch a taken space and get
+  an alert when it frees up. Alerts show as toasts and, if allowed, as browser notifications.
+- **Three garages on a map:** Noida, Gurugram and New Delhi on an OpenStreetMap (Leaflet), coloured
+  by free spaces, with a garage picker for every page.
+- **EV charging:** each EV bay shows its charging session (charge, kWh delivered, time to full),
+  simulated from the bay sensor.
+- **Occupancy forecast:** the next 12 hours from the last week's pattern, adjusted for how today
+  differs, with the likely range.
+- **Admin page:** today's bookings, holds and takings per garage, and editable hourly rates.
+- **Installable (PWA):** a web app manifest and service worker; the app opens offline in demo mode.
 - **Always-on demo:** if the API is asleep, the app runs the same logic in the browser and retries
   every 20 seconds.
 - **Kafka profile:** the same event flow over Apache Kafka, run locally with docker-compose.
@@ -91,12 +113,12 @@ flowchart LR
 
 | Area | Technology |
 |---|---|
-| Frontend | React 19, TypeScript (strict), Vite 8, Redux Toolkit + RTK Query, Material UI 9, react-konva, Recharts, React Router (hash routing) |
+| Frontend | React 19, TypeScript (strict), Vite 8, Redux Toolkit + RTK Query, Material UI 9, react-konva, Recharts, Leaflet (react-leaflet), React Router (hash routing), PWA service worker |
 | Real-time | STOMP over native WebSocket (`@stomp/stompjs`), heartbeats, reconnect with exponential backoff |
-| Backend | Java 21, Spring Boot 3.5 (Web, WebSocket, Data JPA, Validation, Actuator), springdoc-openapi |
+| Backend | Java 21, Spring Boot 3.5 (Web, WebSocket, Data JPA, Validation, Actuator, Security + OAuth2 resource server for JWT), springdoc-openapi |
 | Data | PostgreSQL 16, Flyway, optimistic locking with `@Version` |
 | Messaging | Spring Kafka behind a `SpaceEventPublisher` interface (profile `kafka`) |
-| Testing | JUnit 5, Mockito, Testcontainers, Vitest, Testing Library |
+| Testing | JUnit 5, Mockito, Testcontainers, Vitest, Testing Library, Playwright |
 | Delivery | Docker (multi-stage, non-root), GitHub Actions, GitHub Pages, Render, Neon |
 
 ## How it works
@@ -166,23 +188,38 @@ All endpoints are under `/api` and errors are RFC 9457 ProblemDetail.
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/garages` | List garages |
+| POST | `/auth/register`, `/auth/login` | Create an account or sign in; returns a bearer token |
+| GET | `/auth/me` | The signed-in user |
+| GET | `/garages` | List garages, with address and coordinates |
+| GET | `/garages/{id}/rates` | Hourly rates by kind of space (paise, GST included) |
 | GET | `/garages/{id}/levels` | Levels with map dimensions |
 | GET | `/levels/{id}/spaces` | Spaces with position and current status |
 | GET | `/garages/{id}/summary` | Free / occupied / reserved per level and in total |
-| POST | `/reservations` | Reserve a free space (`spaceId`, `driverName`, `plate`, `minutes` 15–120) |
+| POST | `/reservations` | Reserve a space now or for a later slot (`spaceId`, `driverName`, `plate`, `minutes` 15–120, optional `startsAt`) |
 | GET | `/reservations?plate=` | Reservations for a number plate |
-| DELETE | `/reservations/{id}` | Cancel an active reservation |
+| GET | `/reservations/mine` | The signed-in user's reservations |
+| GET | `/reservations/space/{id}/slots` | A space's booked slots from now on |
+| GET | `/reservations/quote?spaceId=&minutes=` | The price of a booking |
+| POST | `/reservations/{id}/pay` | Simulated checkout (`method`: UPI, CARD or WALLET) |
+| GET | `/reservations/{id}/receipt` | GST receipt of a paid booking |
+| GET | `/reservations/check-in/{code}` | The booking behind a pass |
+| POST | `/reservations/check-in` | Check in with a pass code: the car has arrived |
+| DELETE | `/reservations/{id}` | Cancel a booking (refunded if paid) |
+| GET | `/notifications` | The signed-in user's alerts; `POST /notifications/read` marks them read |
 | GET | `/garages/{id}/analytics/hourly?date=` | Occupancy % per hour for a day |
-| GET / PUT | `/simulator` | Read or change the simulator (`enabled`, `eventsPerSecond`) |
+| GET | `/garages/{id}/analytics/forecast?hours=` | Expected occupancy for the coming 1–24 hours, with a range |
+| GET / PUT | `/simulator` | Read or change the simulator (`enabled`, `eventsPerSecond`; changing it needs the admin) |
+| GET | `/admin/garages/{id}/stats` | Admin: today's bookings, holds and takings |
+| PUT | `/admin/garages/{id}/rates` | Admin: set hourly rates |
 
 STOMP endpoint `/ws` (native WebSocket): `/topic/levels/{levelId}/spaces` and `/topic/garages/{id}/summary`. Connect with `Authorization: Bearer <token>` in the STOMP CONNECT headers to also receive your booking alerts on `/user/queue/notifications` (the inbox is `GET /api/notifications`).
 
 ## Testing
 
 ```bash
-cd backend && ./mvnw verify     # 96 tests: unit + @WebMvcTest, then integration tests on PostgreSQL
-cd frontend && npm test          # 54 tests (Vitest + Testing Library)
+cd backend && ./mvnw verify     # 174 tests: unit + @WebMvcTest, then integration tests on PostgreSQL
+cd frontend && npm test          # 108 tests (Vitest + Testing Library)
+cd frontend && npm run test:e2e  # Playwright in Chromium, against a demo-mode build (first: npx playwright install chromium)
 ```
 
 - **Backend unit tests:** reservation rules, simulator weighting and rate, the analytics
@@ -193,19 +230,25 @@ cd frontend && npm test          # 54 tests (Vitest + Testing Library)
   - repositories and optimistic-lock versioning;
   - the reservation lifecycle and expiry job;
   - the **20-thread double-booking test**;
-  - a real STOMP client receiving a published event;
+  - a real STOMP client receiving a published event, and a signed-in client receiving only its
+    own alerts;
+  - sign-up, ownership and the admin role; rate limiting;
+  - booking ahead, moving a booking whose space is taken, checkout, check-in and the admin API;
   - CORS for REST, health and WebSocket.
   
   Without Docker, set `PARKPULSE_TEST_DB_URL` to an empty PostgreSQL 16 database to run them.
 - **Frontend:** cache patching, the connection reducer and health timeout, the demo simulator and
-  backend, reserve-dialog validation, a Konva render test with mock data, and the demo-mode
-  fallback.
+  backend, reserve-dialog validation, a Konva render test with mock data, the demo-mode fallback,
+  sign-in, checkout, passes, alerts, garages, the admin page, the forecast and EV sessions.
+- **End to end (Playwright, in CI before every deploy):** reserve, pay and check in with the pass;
+  switch garage and see its chargers; the forecast; watching a space; the manifest and service
+  worker.
 
 ## Deployment
 
 | Part | How |
 |---|---|
-| Frontend → GitHub Pages | `.github/workflows/frontend.yml` lints, tests and builds on every push, and deploys `frontend/dist` from `main`. Repository variables `VITE_API_URL` and `VITE_WS_URL` point it at the API. |
+| Frontend → GitHub Pages | `.github/workflows/frontend.yml` lints, tests, builds and runs the Playwright tests on every push, and deploys `frontend/dist` from `main` once both pass. Repository variables `VITE_API_URL` and `VITE_WS_URL` point it at the API. |
 | API → Render | `render.yaml` blueprint: free Docker web service, health check `/api/actuator/health`, auto-deploy on push to `main`. Secrets are entered in the Render dashboard. |
 | Database → Neon | Free PostgreSQL. Flyway creates and seeds it on first start. |
 
@@ -216,12 +259,11 @@ capped at 5 connections for Neon's free tier.
 
 ## What I'd do next
 
-- Authentication (OIDC) so reservations belong to signed-in drivers rather than a plate lookup
-- Payments and pricing per space type, with EV charging sessions
-- Multiple garages with a map-based garage picker
 - Ingest real sensor data over MQTT, with Kafka as the backbone
-- Occupancy forecasting from the event history
-- End-to-end browser tests (Playwright) in CI
+- Real charger telemetry (OCPP) instead of simulated EV sessions
+- A real payment gateway (in test mode) behind the checkout
+- Web Push, so alerts arrive with the app closed
+- Sign-in with an identity provider (OIDC) next to email and password
 
 ## Author
 

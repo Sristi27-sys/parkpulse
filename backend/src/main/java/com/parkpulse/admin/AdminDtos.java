@@ -11,11 +11,11 @@ public final class AdminDtos {
     private AdminDtos() {
     }
 
-    @Schema(description = "A new hourly rate in paise, GST included (Rs 1 to Rs 1,000 an hour)")
+    @Schema(description = "A new hourly rate in paise, GST included (₹1 to ₹1,000 an hour)")
     public record RateUpdate(
             @NotNull SpaceType spaceType,
-            @Min(value = 100, message = "must be at least Rs 1") @Max(value = 100_000,
-                    message = "must be at most Rs 1,000") int paisePerHour) {
+            @Min(value = 100, message = "must be at least ₹1") @Max(value = 100_000,
+                    message = "must be at most ₹1,000") int paisePerHour) {
     }
 
     @Schema(description = "A garage's bookings and takings today (garage local time)")

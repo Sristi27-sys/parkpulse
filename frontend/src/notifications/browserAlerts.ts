@@ -43,8 +43,16 @@ export async function setBrowserAlerts(on: boolean): Promise<boolean> {
 
 export function showBrowserAlert(title: string, body: string, tag?: string): void {
   if (!browserAlertsOn() || document.visibilityState === 'visible') return;
+  const options = { body, tag, icon: `${import.meta.env.BASE_URL}icon-192.png` };
+  // With the service worker in charge, let it show the alert: the only way on mobile browsers.
+  if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+    void navigator.serviceWorker.ready
+      .then((registration) => registration.showNotification(title, options))
+      .catch(() => undefined);
+    return;
+  }
   try {
-    const notification = new Notification(title, { body, tag, icon: 'favicon.svg' });
+    const notification = new Notification(title, options);
     notification.onclick = () => {
       window.focus();
       notification.close();

@@ -128,7 +128,7 @@ function RatesForm({ garageId }: { garageId: number }) {
     const rupeesPerHour = Number(valueOf(type));
     return Number.isFinite(rupeesPerHour) && rupeesPerHour >= 1 && rupeesPerHour <= 1000
       ? null
-      : 'Rs 1 to Rs 1,000';
+      : '₹1 to ₹1,000';
   };
   const invalid = TYPES.some((t) => problemOf(t.type) !== null);
 
@@ -171,7 +171,7 @@ function RatesForm({ garageId }: { garageId: number }) {
                 error={problemOf(t.type) !== null}
                 helperText={problemOf(t.type) ?? 'per hour'}
                 slotProps={{
-                  input: { startAdornment: <InputAdornment position="start">Rs</InputAdornment> },
+                  input: { startAdornment: <InputAdornment position="start">₹</InputAdornment> },
                   htmlInput: { min: 1, max: 1000, step: 1 },
                 }}
               />
