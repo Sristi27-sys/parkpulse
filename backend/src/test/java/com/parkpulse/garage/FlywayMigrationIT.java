@@ -27,7 +27,31 @@ class FlywayMigrationIT extends PostgresIntegrationTest {
         List<String> applied = java.util.Arrays.stream(flyway.info().applied())
                 .map(m -> m.getVersion().getVersion())
                 .toList();
-        assertThat(applied).contains("1", "2");
+        assertThat(applied).contains("1", "2", "3");
+    }
+
+    @Test
+    void seededHistoryAlternatesArrivalsAndDeparturesForEverySpace() {
+        assertThat(count("select count(*) from occupancy_event")).isGreaterThan(1000);
+        assertThat(count("""
+                select count(*) from (
+                    select type, lag(type) over (partition by space_id order by occurred_at, id) as previous
+                    from occupancy_event
+                ) t
+                where type = previous
+                """)).isZero();
+    }
+
+    @Test
+    void replayingEventsReproducesWhichSpacesAreOccupied() {
+        assertThat(count("""
+                select count(*) from space s
+                left join lateral (
+                    select e.type from occupancy_event e where e.space_id = s.id
+                    order by e.occurred_at desc, e.id desc limit 1
+                ) last_event on true
+                where (s.status = 'OCCUPIED') <> (coalesce(last_event.type, 'LEFT') = 'ARRIVED')
+                """)).isZero();
     }
 
     @Test
