@@ -145,8 +145,12 @@ index (`one ACTIVE reservation per space`) backs this up in the database. `Doubl
 parallel HTTP requests at one space and asserts that exactly one returns 201.
 
 The simulator follows the same rules. It only parks random cars in `FREE` spaces. A `RESERVED`
-space is only taken when its reserved car arrives, which marks the reservation `FULFILLED`. The
+space is only taken when its reserved car arrives, which marks the reservation `FULFILLED`. That
+car needs at least 5 minutes to drive there, so a new reservation stays visibly reserved. The
 expiry job frees spaces whose reservation passed `expires_at`.
+
+In the browser, the reserve dialog watches its space live. If another car takes it while you
+type, the dialog says so at once and offers the nearest free space, keeping the form filled in.
 
 ## Demo mode
 
