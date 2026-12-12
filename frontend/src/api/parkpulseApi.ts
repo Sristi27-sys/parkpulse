@@ -12,6 +12,7 @@ import { demoBackend } from '../demo/demoBackend';
 import { demoBaseQuery } from '../demo/demoBaseQuery';
 import type {
   AppNotification,
+  Forecast,
   AuthResponse,
   BookingSlot,
   CreateReservation,
@@ -131,6 +132,14 @@ export const parkpulseApi = createApi({
         params: { date },
       }),
     }),
+    getForecast: build.query<Forecast, { garageId: number; hours: number }>({
+      query: ({ garageId, hours }) => ({
+        url: `/api/garages/${garageId}/analytics/forecast`,
+        params: { hours },
+      }),
+      // Refetched by the pages every few minutes; the pattern changes slowly.
+      keepUnusedDataFor: 300,
+    }),
     getReservations: build.query<Reservation[], string>({
       query: (plate) => ({ url: '/api/reservations', params: { plate } }),
       providesTags: ['Reservations'],
@@ -199,6 +208,7 @@ export const {
   useGetSpacesQuery,
   useGetSummaryQuery,
   useGetHourlyQuery,
+  useGetForecastQuery,
   useGetReservationsQuery,
   useGetSpaceSlotsQuery,
   useReserveMutation,

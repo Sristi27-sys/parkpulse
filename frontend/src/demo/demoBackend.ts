@@ -2,6 +2,7 @@ import type {
   AppNotification,
   AuthResponse,
   BookingSlot,
+  Forecast,
   CreateReservation,
   Garage,
   GarageStats,
@@ -30,7 +31,8 @@ import { HOLD_LEAD_MS, validateReservation } from '../reservations/validation';
 import { demoHourly } from './demoAnalytics';
 import { nextAction, RESERVED_CAR_MIN_DRIVE_MS, type Random } from './demoSimulator';
 import seedJson from './seed.json';
-import { garageDate, garageHour } from './time';
+import { forecast } from '../forecast/forecaster';
+import { garageDate, garageHour, garageHourStart, shiftDate } from './time';
 
 export interface DemoSeed {
   garages: Garage[];
@@ -393,6 +395,43 @@ export class DemoBackend {
   }
 
   // ---- pricing and the simulated checkout -----------------------------------------------------
+
+  /** The API's forecast, from the demo's own week of history and its current occupancy. */
+  forecast(garageId: number, hours: number): DemoResult<Forecast> {
+    if (!this.garageList.some((g) => g.id === garageId)) return notFound('Garage', garageId);
+    if (!Number.isInteger(hours) || hours < 1 || hours > 24) {
+      return fail({
+        status: 400,
+        title: 'Validation failed',
+        errors: [{ field: 'hours', message: 'must be between 1 and 24' }],
+      });
+    }
+    const now = this.now();
+    const today = garageDate(now);
+    const levels = this.levelList.filter((l) => l.garageId === garageId);
+    const levelIds = new Set(levels.map((l) => l.id));
+    const history = Array.from({ length: 7 }, (_, i) =>
+      demoHourly(garageId, levels, shiftDate(today, i - 7), now).overall.hours.map(
+        (h) => h.occupancyPercent,
+      ),
+    );
+    const here = [...this.spaces.values()].filter((s) => levelIds.has(s.levelId));
+    const occupied = here.filter((s) => s.status === 'OCCUPIED').length;
+    const current = here.length === 0 ? 0 : (100 * occupied) / here.length;
+    const hour = garageHour(now);
+    const hourStart = garageHourStart(today, hour).getTime();
+    return ok({
+      garageId,
+      timezone: GARAGE_TIME_ZONE,
+      generatedAt: now.toISOString(),
+      currentPercent: Math.round(current * 10) / 10,
+      basedOnDays: history.length,
+      hours: forecast(history, hour, current, hours).map((p, i) => ({
+        startsAt: new Date(hourStart + (i + 1) * 3_600_000).toISOString(),
+        ...p,
+      })),
+    });
+  }
 
   /** Admin page figures. Demo mode has no admin login: the data is this browser's own. */
   adminStats(garageId: number): DemoResult<GarageStats> {

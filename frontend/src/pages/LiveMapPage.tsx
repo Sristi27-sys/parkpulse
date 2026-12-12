@@ -16,6 +16,7 @@ import { useNavigate } from 'react-router';
 import { useGetLevelsQuery, useGetSpacesQuery, useGetSummaryQuery } from '../api/parkpulseApi';
 import type { Reservation, Space } from '../api/types';
 import { slotLabel } from '../format';
+import { EvChargers } from '../ev/EvChargers';
 import { GaragePicker } from '../garage/GaragePicker';
 import { useGarage } from '../garage/useGarage';
 import { useLiveSpaces, useLiveSummary } from '../live/useLiveSpaces';
@@ -119,6 +120,8 @@ function GarageLiveMap({ garageId }: { garageId: number }) {
           </Box>
         </CardContent>
       </Card>
+
+      {spaces && <EvChargers spaces={spaces} />}
 
       <ReserveDialog
         space={selected?.status === 'FREE' ? selected : null}

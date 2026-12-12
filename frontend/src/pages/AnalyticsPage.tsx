@@ -24,6 +24,7 @@ import {
 import { useGetHourlyQuery } from '../api/parkpulseApi';
 import { messageOf } from '../api/problem';
 import type { HourlyOccupancy } from '../api/types';
+import { ForecastCard } from '../forecast/ForecastCard';
 import { GaragePicker } from '../garage/GaragePicker';
 import { useGarage } from '../garage/useGarage';
 import { garageDate, shiftDate } from '../demo/time';
@@ -155,6 +156,8 @@ export default function AnalyticsPage() {
           </CardContent>
         </Card>
       </Box>
+
+      <ForecastCard garageId={garageId} />
     </Stack>
   );
 }

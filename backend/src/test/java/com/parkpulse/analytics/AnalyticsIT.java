@@ -48,4 +48,20 @@ class AnalyticsIT extends PostgresIntegrationTest {
         assertThatThrownBy(() -> analytics.hourly(404L, analytics.today()))
                 .isInstanceOf(NotFoundException.class);
     }
+
+    @Test
+    void forecastsTheComingHoursOfEveryGarage() {
+        for (long garageId = 1; garageId <= 3; garageId++) {
+            ForecastResponse forecast = analytics.forecast(garageId, 12);
+
+            assertThat(forecast.hours()).hasSize(12);
+            assertThat(forecast.currentPercent()).isBetween(0.0, 100.0);
+            assertThat(forecast.hours()).allSatisfy(h -> {
+                assertThat(h.percent()).isBetween(h.low(), h.high());
+                assertThat(h.high()).isLessThanOrEqualTo(100.0);
+            });
+            assertThat(forecast.hours().get(1).startsAt())
+                    .isEqualTo(forecast.hours().get(0).startsAt().plusSeconds(3600));
+        }
+    }
 }

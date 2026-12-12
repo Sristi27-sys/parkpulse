@@ -12,10 +12,11 @@ import {
 } from '@mui/material';
 import { lazy, Suspense } from 'react';
 import { useNavigate } from 'react-router';
-import { useGetRatesQuery, useGetSummaryQuery } from '../api/parkpulseApi';
+import { useGetForecastQuery, useGetRatesQuery, useGetSummaryQuery } from '../api/parkpulseApi';
+import { busiest } from '../forecast/forecaster';
 import type { Garage } from '../api/types';
 import { useAppDispatch } from '../app/hooks';
-import { rupees } from '../format';
+import { hourLabel, rupees } from '../format';
 import { garageSelected } from '../garage/garageSlice';
 import { availability, availabilityColors, availabilityLabels } from '../garage/occupancy';
 import { useGarage } from '../garage/useGarage';
@@ -69,6 +70,8 @@ function GarageCard({
 }) {
   const { data: summary } = useGetSummaryQuery(garage.id);
   const { data: rates } = useGetRatesQuery(garage.id);
+  const { data: forecast } = useGetForecastQuery({ garageId: garage.id, hours: 12 });
+  const peak = forecast && forecast.basedOnDays > 0 ? busiest(forecast.hours) : undefined;
   useLiveSummary(garage.id);
   const totals = summary?.totals;
   const level = availability(totals);
@@ -110,6 +113,16 @@ function GarageCard({
               sx={{ mt: 0.5, height: 6, borderRadius: 3 }}
               aria-label={`${garage.name}: share of spaces free`}
             />
+            {peak && (
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                sx={{ display: 'block', mt: 0.5 }}
+              >
+                Busiest in the next 12 h: around {hourLabel(peak.hour)}, about{' '}
+                {Math.round(peak.percent)}% full
+              </Typography>
+            )}
           </Box>
         ) : (
           <Skeleton width="60%" />

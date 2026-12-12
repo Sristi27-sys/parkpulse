@@ -14,6 +14,17 @@ export interface Garage {
   longitude: number;
 }
 
+/** Expected occupancy for the coming hours (see the API's OccupancyForecaster). */
+export interface Forecast {
+  garageId: number;
+  timezone: string;
+  generatedAt: string;
+  currentPercent: number;
+  /** Past days the pattern comes from; 0 means no history yet (a flat guess). */
+  basedOnDays: number;
+  hours: { startsAt: string; hour: number; percent: number; low: number; high: number }[];
+}
+
 /** Admin: a garage's day so far (garage local time). */
 export interface GarageStats {
   garageId: number;

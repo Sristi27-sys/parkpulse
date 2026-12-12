@@ -57,6 +57,8 @@ export function demoBaseQuery(
     return backend.spacesOn(Number(m[1]));
   if (method === 'GET' && (m = url.match(/^\/api\/garages\/(\d+)\/summary$/)))
     return backend.summary(Number(m[1]));
+  if (method === 'GET' && (m = url.match(/^\/api\/garages\/(\d+)\/analytics\/forecast$/)))
+    return backend.forecast(Number(m[1]), Number(params.hours ?? 12));
   if (method === 'GET' && (m = url.match(/^\/api\/garages\/(\d+)\/analytics\/hourly$/))) {
     return backend.hourly(Number(m[1]), params.date ?? '');
   }

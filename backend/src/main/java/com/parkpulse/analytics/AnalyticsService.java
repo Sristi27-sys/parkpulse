@@ -14,13 +14,18 @@ import com.parkpulse.garage.OccupancyEventRepository.LevelOccupiedRow;
 import com.parkpulse.garage.OccupancyEventType;
 import com.parkpulse.garage.SpaceRepository;
 import com.parkpulse.garage.SpaceRepository.StatusCountRow;
+import com.parkpulse.garage.SpaceStatus;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.springframework.stereotype.Service;
@@ -36,6 +41,14 @@ public class AnalyticsService {
     private final OccupancyEventRepository events;
     private final Clock clock;
     private final ZoneId zone;
+    /** Past days' hourly occupancy per garage; complete days do not change, so keep them until midnight. */
+    private final Map<Long, History> histories = new ConcurrentHashMap<>();
+
+    /** How many past days the forecast learns from. */
+    static final int HISTORY_DAYS = 7;
+
+    private record History(LocalDate today, List<List<Double>> days) {
+    }
 
     public AnalyticsService(GarageRepository garages, LevelRepository levels, SpaceRepository spaces,
             OccupancyEventRepository events, Clock clock, AppProperties properties) {
@@ -86,6 +99,53 @@ public class AnalyticsService {
                 HourlyOccupancyCalculator.hourly(date, zone, now, allSpaces, allOccupied, allChanges));
 
         return new HourlyOccupancyResponse(garageId, date, zone.getId(), overall, List.copyOf(perLevel));
+    }
+
+    public ForecastResponse forecast(Long garageId, int hours) {
+        if (!garages.existsById(garageId)) {
+            throw new NotFoundException("Garage", garageId);
+        }
+        Instant now = clock.instant();
+        ZonedDateTime local = now.atZone(zone);
+        List<List<Double>> history = historyOf(garageId, local.toLocalDate());
+
+        long total = 0;
+        long occupied = 0;
+        for (StatusCountRow row : spaces.countByLevelAndStatus(garageId)) {
+            total += row.getTotal();
+            if (row.getStatus() == SpaceStatus.OCCUPIED) {
+                occupied += row.getTotal();
+            }
+        }
+        double current = total == 0 ? 0 : 100.0 * occupied / total;
+
+        ZonedDateTime hourStart = local.truncatedTo(ChronoUnit.HOURS);
+        List<ForecastResponse.ForecastHour> points = new ArrayList<>();
+        List<OccupancyForecaster.Point> forecast =
+                OccupancyForecaster.forecast(history, local.getHour(), current, hours);
+        for (int k = 0; k < forecast.size(); k++) {
+            OccupancyForecaster.Point p = forecast.get(k);
+            points.add(new ForecastResponse.ForecastHour(hourStart.plusHours(k + 1L).toInstant(), p.hour(),
+                    p.percent(), p.low(), p.high()));
+        }
+        int basedOnDays = (int) history.stream().filter(day -> day.stream().anyMatch(Objects::nonNull)).count();
+        return new ForecastResponse(garageId, zone.getId(), now, Math.round(current * 10) / 10.0, basedOnDays,
+                List.copyOf(points));
+    }
+
+    private List<List<Double>> historyOf(Long garageId, LocalDate today) {
+        History cached = histories.get(garageId);
+        if (cached != null && cached.today().equals(today)) {
+            return cached.days();
+        }
+        List<List<Double>> days = new ArrayList<>();
+        for (int d = HISTORY_DAYS; d >= 1; d--) {
+            days.add(hourly(garageId, today.minusDays(d)).overall().hours().stream()
+                    .map(HourPoint::occupancyPercent)
+                    .toList());
+        }
+        histories.put(garageId, new History(today, List.copyOf(days)));
+        return days;
     }
 
     private static Change toChange(LevelEventRow row) {

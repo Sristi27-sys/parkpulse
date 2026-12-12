@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Layer, Line, Rect, Stage, Text } from 'react-konva';
 import type { Level, Space } from '../api/types';
 import { since } from '../format';
+import { chargerLabel, chargerStatus } from '../ev/charging';
 import { useNow } from '../hooks/useNow';
 import { statusColors, statusLabels } from '../theme';
 import { computeLanes } from './lanes';
@@ -215,8 +216,10 @@ function SpaceTooltip({ hover, containerWidth }: { hover: Hover; containerWidth:
         {statusLabels[space.status]} · {since(space.statusChangedAt, now)}
       </Typography>
       {space.type !== 'STANDARD' && (
-        <Typography variant="caption" color="text.secondary">
-          {space.type === 'EV' ? 'EV charging' : 'Accessible'}
+        <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+          {space.type === 'EV'
+            ? `EV charger · ${chargerLabel(chargerStatus(space, now)!)}`
+            : 'Accessible'}
         </Typography>
       )}
       <Typography variant="caption" color="primary" sx={{ display: 'block' }}>
