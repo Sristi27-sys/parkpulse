@@ -11,10 +11,12 @@ import {
   Typography,
 } from '@mui/material';
 import { useState, type FormEvent } from 'react';
-import { useReserveMutation } from '../api/parkpulseApi';
+import { useGetSpacesQuery, useReserveMutation } from '../api/parkpulseApi';
 import { problemOf } from '../api/problem';
 import type { Reservation, Space } from '../api/types';
-import { readPlate, rememberPlate } from './plateStorage';
+import { nearestFreeSpace } from '../map/nearest';
+import { statusLabels } from '../theme';
+import { readDriverName, readPlate, rememberDriver } from './plateStorage';
 import { validateReservation, type ReservationErrors, type ReservationFields } from './validation';
 
 const MINUTE_OPTIONS = [15, 30, 45, 60, 90, 120];
@@ -28,21 +30,22 @@ interface ReserveDialogProps {
 export function ReserveDialog({ space, onClose, onReserved }: ReserveDialogProps) {
   return (
     <Dialog open={space !== null} onClose={onClose} fullWidth maxWidth="xs">
-      {/* Keyed by space so each opening starts with a clean form. */}
+      {/* Keyed by the space that was clicked, so each opening starts with a fresh form. */}
       {space && (
-        <ReserveForm key={space.id} space={space} onClose={onClose} onReserved={onReserved} />
+        <ReserveForm key={space.id} initial={space} onClose={onClose} onReserved={onReserved} />
       )}
     </Dialog>
   );
 }
 
 function ReserveForm({
-  space,
+  initial,
   onClose,
   onReserved,
-}: { space: Space } & Omit<ReserveDialogProps, 'space'>) {
+}: { initial: Space } & Omit<ReserveDialogProps, 'space'>) {
+  const [target, setTarget] = useState<Space>(initial);
   const [fields, setFields] = useState<ReservationFields>({
-    driverName: '',
+    driverName: readDriverName(),
     plate: readPlate(),
     minutes: 30,
   });
@@ -50,9 +53,21 @@ function ReserveForm({
   const [serverError, setServerError] = useState<string | null>(null);
   const [reserve, { isLoading }] = useReserveMutation();
 
+  // Watch the space live while the form is open: during a rush another car can take it while you
+  // type. (Our own RESERVED event can arrive before the HTTP response, hence the isLoading guard.)
+  const { data: levelSpaces } = useGetSpacesQuery(target.levelId);
+  const live = levelSpaces?.find((s) => s.id === target.id) ?? target;
+  const taken = live.status !== 'FREE' && !isLoading;
+  const alternative = taken ? nearestFreeSpace(levelSpaces, live) : null;
+
   const set = <K extends keyof ReservationFields>(key: K, value: ReservationFields[K]) => {
     setFields((f) => ({ ...f, [key]: value }));
     setErrors((e) => ({ ...e, [key]: undefined }));
+  };
+
+  const switchTo = (space: Space) => {
+    setTarget(space);
+    setServerError(null);
   };
 
   const submit = async (event: FormEvent) => {
@@ -60,11 +75,11 @@ function ReserveForm({
     const found = validateReservation(fields);
     setErrors(found);
     setServerError(null);
-    if (Object.keys(found).length > 0) return;
+    if (Object.keys(found).length > 0 || taken) return;
 
-    const result = await reserve({ spaceId: space.id, ...fields });
+    const result = await reserve({ spaceId: target.id, ...fields });
     if ('data' in result && result.data) {
-      rememberPlate(fields.plate);
+      rememberDriver(fields.driverName, fields.plate);
       onReserved(result.data);
       return;
     }
@@ -74,24 +89,44 @@ function ReserveForm({
         Object.fromEntries(problem.errors.map((e) => [e.field, e.message])) as ReservationErrors,
       );
     }
+    // A 409 means the space was taken between the last update and our request; the live status
+    // (and the alternative offered below) catches up with the next event.
     setServerError(
       problem?.status === 409
-        ? `${problem.detail ?? 'This space was just taken.'} Pick another free space.`
+        ? (problem.detail ?? 'This space was just taken.')
         : (problem?.detail ?? 'Could not reserve the space.'),
     );
   };
 
   return (
-    <form onSubmit={submit} noValidate aria-label={`Reserve ${space.code}`}>
-      <DialogTitle>Reserve {space.code}</DialogTitle>
+    <form onSubmit={submit} noValidate aria-label={`Reserve ${target.code}`}>
+      <DialogTitle>Reserve {target.code}</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <Typography variant="body2" color="text.secondary">
             The space is held for you and turns amber on everyone’s map.
-            {space.type === 'EV' && ' It has an EV charger.'}
-            {space.type === 'ACCESSIBLE' && ' It is an accessible space.'}
+            {target.type === 'EV' && ' It has an EV charger.'}
+            {target.type === 'ACCESSIBLE' && ' It is an accessible space.'}
           </Typography>
-          {serverError && <Alert severity="error">{serverError}</Alert>}
+          {taken ? (
+            <Alert
+              severity="warning"
+              action={
+                alternative && (
+                  <Button color="inherit" size="small" onClick={() => switchTo(alternative)}>
+                    Take {alternative.code}
+                  </Button>
+                )
+              }
+            >
+              {target.code} was just taken ({statusLabels[live.status].toLowerCase()}).{' '}
+              {alternative
+                ? `${alternative.code} is the nearest free space.`
+                : 'No free spaces are left on this level.'}
+            </Alert>
+          ) : (
+            serverError && <Alert severity="error">{serverError}</Alert>
+          )}
           <TextField
             label="Driver name"
             value={fields.driverName}
@@ -127,7 +162,7 @@ function ReserveForm({
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>Cancel</Button>
-        <Button type="submit" variant="contained" loading={isLoading}>
+        <Button type="submit" variant="contained" loading={isLoading} disabled={taken}>
           Reserve
         </Button>
       </DialogActions>
