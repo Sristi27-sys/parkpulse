@@ -205,6 +205,6 @@ class ReservationControllerTest {
 
     private static ReservationResponse response(ReservationStatus status) {
         return new ReservationResponse(100L, 7L, "L1-A07", 1L, "Asha", "UP16AB1234",
-                NOW, NOW.plusSeconds(1800), status);
+                NOW, NOW.plusSeconds(1800), status, null);
     }
 }

@@ -12,6 +12,7 @@ import { demoBackend } from '../demo/demoBackend';
 import { demoBaseQuery } from '../demo/demoBaseQuery';
 import type {
   AuthResponse,
+  BookingSlot,
   CreateReservation,
   Garage,
   GarageSummary,
@@ -102,6 +103,11 @@ export const parkpulseApi = createApi({
       query: (plate) => ({ url: '/api/reservations', params: { plate } }),
       providesTags: ['Reservations'],
     }),
+    /** A space's booked slots from now on, so the reserve dialog can show what is taken. */
+    getSpaceSlots: build.query<BookingSlot[], number>({
+      query: (spaceId) => `/api/reservations/space/${spaceId}/slots`,
+      providesTags: ['Reservations'],
+    }),
     reserve: build.mutation<Reservation, CreateReservation>({
       query: (body) => ({ url: '/api/reservations', method: 'POST', body }),
       invalidatesTags: ['Reservations'],
@@ -131,6 +137,7 @@ export const {
   useGetSummaryQuery,
   useGetHourlyQuery,
   useGetReservationsQuery,
+  useGetSpaceSlotsQuery,
   useReserveMutation,
   useCancelReservationMutation,
   useGetSimulatorQuery,

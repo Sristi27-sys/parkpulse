@@ -1,6 +1,7 @@
 package com.parkpulse.reservation;
 
 import com.parkpulse.account.Caller;
+import com.parkpulse.reservation.ReservationDtos.BookingSlot;
 import com.parkpulse.reservation.ReservationDtos.CreateReservationRequest;
 import com.parkpulse.reservation.ReservationDtos.ReservationResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -26,7 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/reservations")
-@Tag(name = "Reservations", description = "Hold a free space for 15-120 minutes")
+@Tag(name = "Reservations", description = "Hold a free space now, or book a time slot up to 7 days ahead")
 public class ReservationController {
 
     private final ReservationService reservationService;
@@ -36,12 +37,13 @@ public class ReservationController {
     }
 
     @PostMapping
-    @Operation(summary = "Reserve a FREE space",
+    @Operation(summary = "Reserve a FREE space now, or book a later time slot",
             description = "Works as a guest; with a token the reservation is also linked to the account.")
     @ApiResponse(responseCode = "201", description = "Reserved")
     @ApiResponse(responseCode = "400", description = "Invalid body; `errors` lists each field")
     @ApiResponse(responseCode = "404", description = "Unknown space")
-    @ApiResponse(responseCode = "409", description = "The space is not free, or someone reserved it first")
+    @ApiResponse(responseCode = "409",
+            description = "The space is not free now, its slot overlaps another booking, or someone was first")
     public ResponseEntity<ReservationResponse> reserve(
             @Valid @RequestBody CreateReservationRequest request, @AuthenticationPrincipal Jwt jwt) {
         ReservationResponse created = reservationService.reserve(request, Caller.from(jwt));
@@ -53,6 +55,13 @@ public class ReservationController {
     public List<ReservationResponse> byPlate(
             @RequestParam @NotBlank @Pattern(regexp = ReservationDtos.PLATE_PATTERN) String plate) {
         return reservationService.findByPlate(plate);
+    }
+
+    @GetMapping("/space/{spaceId}/slots")
+    @Operation(summary = "A space's booked time slots from now on, soonest first (no driver details)")
+    @ApiResponse(responseCode = "404", description = "Unknown space")
+    public List<BookingSlot> slots(@PathVariable Long spaceId) {
+        return reservationService.upcomingSlots(spaceId);
     }
 
     @GetMapping("/mine")

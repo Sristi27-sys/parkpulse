@@ -13,6 +13,7 @@ const reservation = (id: number, spaceId: number): Reservation => ({
   startsAt: '2026-12-12T09:00:00.000Z',
   expiresAt: '2026-12-12T09:30:00.000Z',
   status: 'ACTIVE',
+  movedFromCode: null,
 });
 
 /** Always returns the same value, so every random choice is predictable. */

@@ -9,6 +9,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.Locale;
+import org.springframework.lang.Nullable;
 
 public final class ReservationDtos {
 
@@ -23,10 +24,23 @@ public final class ReservationDtos {
             @Schema(example = "UP16 AB 1234")
             String plate,
             @NotNull @Min(15) @Max(120) @Schema(description = "How long to hold the space", example = "30")
-            Integer minutes) {
+            Integer minutes,
+            @Nullable
+            @Schema(description = "When the slot starts, up to 7 days ahead; omit (or a past time) for now",
+                    example = "2026-12-13T08:30:00Z")
+            Instant startsAt) {
+
+        /** A reservation starting now. */
+        public CreateReservationRequest(Long spaceId, String driverName, String plate, Integer minutes) {
+            this(spaceId, driverName, plate, minutes, null);
+        }
     }
 
-    @Schema(description = "A reservation; expiresAt drives the countdown in the UI")
+    @Schema(description = "A booked time slot of a space, without the driver's details")
+    public record BookingSlot(Instant startsAt, Instant expiresAt, ReservationStatus status) {
+    }
+
+    @Schema(description = "A reservation; startsAt / expiresAt drive the countdowns in the UI")
     public record ReservationResponse(
             Long id,
             Long spaceId,
@@ -36,12 +50,14 @@ public final class ReservationDtos {
             String plate,
             Instant startsAt,
             Instant expiresAt,
-            ReservationStatus status) {
+            ReservationStatus status,
+            @Schema(description = "Set when the booking had to move because its space was taken")
+            @Nullable String movedFromCode) {
 
         static ReservationResponse from(Reservation r) {
             return new ReservationResponse(r.getId(), r.getSpace().getId(), r.getSpace().getCode(),
                     r.getSpace().getLevelId(), r.getDriverName(), r.getPlate(), r.getStartsAt(),
-                    r.getExpiresAt(), r.getStatus());
+                    r.getExpiresAt(), r.getStatus(), r.getMovedFromCode());
         }
     }
 

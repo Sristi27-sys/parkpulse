@@ -1,5 +1,6 @@
 import type {
   AuthResponse,
+  BookingSlot,
   CreateReservation,
   Garage,
   GarageSummary,
@@ -17,7 +18,8 @@ import type {
   User,
 } from '../api/types';
 import { validateRegistration } from '../auth/validation';
-import { validateReservation } from '../reservations/validation';
+import { GARAGE_TIME_ZONE } from '../config';
+import { HOLD_LEAD_MS, validateReservation } from '../reservations/validation';
 import { demoHourly } from './demoAnalytics';
 import { nextAction, RESERVED_CAR_MIN_DRIVE_MS, type Random } from './demoSimulator';
 import seedJson from './seed.json';
@@ -169,7 +171,8 @@ export class DemoBackend {
   reserve(request: CreateReservation, token?: string): DemoResult<Reservation> {
     const userId = this.userIdFor(token);
     if (token && userId === null) return unauthorized(token);
-    const errors = validateReservation(request);
+    const now = this.now();
+    const errors = validateReservation(request, now.getTime());
     const fields = Object.entries(errors).map(([field, message]) => ({ field, message }));
     if (fields.length > 0) {
       return fail({
@@ -181,11 +184,24 @@ export class DemoBackend {
     }
     const space = this.spaces.get(request.spaceId);
     if (!space) return notFound('Space', request.spaceId);
-    if (space.status !== 'FREE')
-      return conflict(`Space ${space.code} is ${space.status}, not FREE`);
 
-    const now = this.now();
-    this.setStatus(space, 'RESERVED', now);
+    // Like the API: a slot starting within the hold lead is held right away, a later one is
+    // SCHEDULED and held by tick() shortly before it starts.
+    const requested = request.startsAt ? Date.parse(request.startsAt) : null;
+    const startMs = requested === null || requested <= now.getTime() ? now.getTime() : requested;
+    const endMs = startMs + request.minutes * 60_000;
+    const holdNow = startMs <= now.getTime() + HOLD_LEAD_MS;
+    if (holdNow && space.status !== 'FREE')
+      return conflict(`Space ${space.code} is ${space.status}, not FREE`);
+    const clash = this.overlapping(space.id, startMs, endMs);
+    if (clash) {
+      return conflict(
+        `Space ${space.code} is already booked from ${slotTime(clash.startsAt)} to ` +
+          `${slotTime(clash.expiresAt)}. Pick another time or space.`,
+      );
+    }
+
+    if (holdNow) this.setStatus(space, 'RESERVED', now);
     const reservation: Reservation = {
       id: this.nextReservationId++,
       spaceId: space.id,
@@ -193,13 +209,25 @@ export class DemoBackend {
       levelId: space.levelId,
       driverName: request.driverName.trim(),
       plate: normalisePlate(request.plate),
-      startsAt: now.toISOString(),
-      expiresAt: new Date(now.getTime() + request.minutes * 60_000).toISOString(),
-      status: 'ACTIVE',
+      startsAt: new Date(startMs).toISOString(),
+      expiresAt: new Date(endMs).toISOString(),
+      status: holdNow ? 'ACTIVE' : 'SCHEDULED',
+      movedFromCode: null,
     };
     this.reservations.push(reservation);
     if (userId !== null) this.owners.set(reservation.id, userId);
     return ok({ ...reservation });
+  }
+
+  slots(spaceId: number): DemoResult<BookingSlot[]> {
+    if (!this.spaces.has(spaceId)) return notFound('Space', spaceId);
+    const now = this.now().getTime();
+    return ok(
+      this.reservations
+        .filter((r) => r.spaceId === spaceId && isLive(r) && Date.parse(r.expiresAt) > now)
+        .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
+        .map(({ startsAt, expiresAt, status }) => ({ startsAt, expiresAt, status })),
+    );
   }
 
   reservationsFor(plate: string): DemoResult<Reservation[]> {
@@ -225,11 +253,12 @@ export class DemoBackend {
         detail: `Only the account that made reservation ${reservationId} can cancel it.`,
       });
     }
-    if (reservation.status !== 'ACTIVE') {
+    if (!isLive(reservation)) {
       return conflict(`Reservation ${reservationId} is already ${reservation.status}`);
     }
+    const held = reservation.status === 'ACTIVE';
     reservation.status = 'CANCELLED';
-    this.release(reservation, this.now());
+    if (held) this.release(reservation, this.now());
     return ok(null);
   }
 
@@ -289,6 +318,7 @@ export class DemoBackend {
   /** One 250 ms tick: expire due reservations, then run the events owed at the current rate. */
   tick(): void {
     const now = this.now();
+    this.holdDue(now);
     this.expireDue(now);
     if (!this.settings.enabled) {
       this.owed = 0;
@@ -330,11 +360,87 @@ export class DemoBackend {
 
   private expireDue(now: Date): void {
     for (const reservation of this.reservations) {
-      if (reservation.status === 'ACTIVE' && new Date(reservation.expiresAt) <= now) {
+      if (isLive(reservation) && new Date(reservation.expiresAt) <= now) {
+        const held = reservation.status === 'ACTIVE';
         reservation.status = 'EXPIRED';
-        this.release(reservation, now);
+        if (held) this.release(reservation, now);
       }
     }
+  }
+
+  /**
+   * Scheduled bookings about to start take their space, or the best free one with an open slot if
+   * a car is parked there; with none free they wait for the next tick.
+   */
+  holdDue(now: Date = this.now()): void {
+    const holdBy = now.getTime() + HOLD_LEAD_MS;
+    for (const reservation of this.reservations) {
+      if (reservation.status !== 'SCHEDULED' || Date.parse(reservation.startsAt) > holdBy) continue;
+      const space = this.spaces.get(reservation.spaceId);
+      if (!space) continue;
+      if (space.status === 'FREE') {
+        reservation.status = 'ACTIVE';
+        this.setStatus(space, 'RESERVED', now);
+        continue;
+      }
+      const alternative = this.alternativeFor(reservation, space);
+      if (!alternative) continue;
+      reservation.movedFromCode ??= space.code;
+      reservation.spaceId = alternative.id;
+      reservation.spaceCode = alternative.code;
+      reservation.levelId = alternative.levelId;
+      reservation.status = 'ACTIVE';
+      this.setStatus(alternative, 'RESERVED', now);
+    }
+  }
+
+  /** Same kind of space first, then the same level, then the shortest walk (see the API). */
+  private alternativeFor(reservation: Reservation, original: Space): Space | null {
+    const floor = (s: Space) => this.levelList.find((l) => l.id === s.levelId)?.floorNumber ?? 0;
+    const garageOf = (s: Space) => this.levelList.find((l) => l.id === s.levelId)?.garageId;
+    const centre = (s: Space) => [s.x + s.w / 2, s.y + s.h / 2] as const;
+    const [ox, oy] = centre(original);
+    const start = Date.parse(reservation.startsAt);
+    const end = Date.parse(reservation.expiresAt);
+    const candidates = [...this.spaces.values()].filter(
+      (s) =>
+        s.id !== original.id &&
+        s.status === 'FREE' &&
+        garageOf(s) === garageOf(original) &&
+        (s.type !== 'ACCESSIBLE' || original.type === 'ACCESSIBLE') &&
+        !this.overlapping(s.id, start, end, reservation.id),
+    );
+    const score = (s: Space) => {
+      const [x, y] = centre(s);
+      return [
+        s.type === original.type ? 0 : 1,
+        Math.abs(floor(s) - floor(original)),
+        Math.hypot(x - ox, y - oy),
+      ];
+    };
+    candidates.sort((a, b) => {
+      const [a1, a2, a3] = score(a);
+      const [b1, b2, b3] = score(b);
+      return a1! - b1! || a2! - b2! || a3! - b3!;
+    });
+    return candidates[0] ?? null;
+  }
+
+  /** A live booking of the space overlapping [start, end), other than `excludeId`. */
+  private overlapping(
+    spaceId: number,
+    start: number,
+    end: number,
+    excludeId = -1,
+  ): Reservation | undefined {
+    return this.reservations.find(
+      (r) =>
+        r.id !== excludeId &&
+        r.spaceId === spaceId &&
+        isLive(r) &&
+        Date.parse(r.startsAt) < end &&
+        Date.parse(r.expiresAt) > start,
+    );
   }
 
   private release(reservation: Reservation, now: Date): void {
@@ -387,6 +493,22 @@ export class DemoBackend {
     );
     return { garageId, levels, totals };
   }
+}
+
+function isLive(r: Reservation): boolean {
+  return r.status === 'SCHEDULED' || r.status === 'ACTIVE';
+}
+
+/** "12 Dec, 17:00" in garage time, as in the API's messages. */
+function slotTime(iso: string): string {
+  return new Date(iso).toLocaleString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone: GARAGE_TIME_ZONE,
+  });
 }
 
 export function normalisePlate(plate: string): string {

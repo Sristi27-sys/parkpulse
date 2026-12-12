@@ -24,3 +24,38 @@ export function hourLabel(hour: number): string {
 export function percent(value: number, total: number): number {
   return total > 0 ? Math.round((value / total) * 100) : 0;
 }
+
+/** "Sat 13 Dec, 14:00–15:00" in the browser's time zone (one day only: slots are at most 2 h). */
+export function slotLabel(startIso: string, endIso: string): string {
+  const start = new Date(startIso);
+  const end = new Date(endIso);
+  const day = start.toLocaleDateString('en-IN', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  });
+  const time = (d: Date) =>
+    d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false });
+  return `${day}, ${time(start)}–${time(end)}`;
+}
+
+/** "in 2 h 5 min", "in 40 min", "now". */
+export function startsIn(iso: string, now: number): string {
+  const minutes = Math.ceil((Date.parse(iso) - now) / 60_000);
+  if (minutes <= 0) return 'now';
+  if (minutes < 60) return `in ${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (hours < 24) return rest ? `in ${hours} h ${rest} min` : `in ${hours} h`;
+  const days = Math.floor(hours / 24);
+  return `in ${days} day${days > 1 ? 's' : ''} ${hours % 24} h`;
+}
+
+/** A Date as the value of an <input type="datetime-local"> (local time, minutes precision). */
+export function toLocalInput(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return (
+    `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +
+    `T${pad(date.getHours())}:${pad(date.getMinutes())}`
+  );
+}

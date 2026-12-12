@@ -15,6 +15,13 @@ public interface SpaceRepository extends JpaRepository<Space, Long> {
 
     long countByStatus(SpaceStatus status);
 
+    /** Every space of a garage with the given status, with its level loaded. */
+    @Query("""
+            select s from Space s join fetch s.level l
+            where l.garage.id = :garageId and s.status = :status
+            """)
+    List<Space> findByGarageAndStatus(@Param("garageId") Long garageId, @Param("status") SpaceStatus status);
+
     /** Number of spaces per (level, status) for one garage; statuses with no spaces are absent. */
     @Query("""
             select s.level.id as levelId, s.status as status, count(s) as total

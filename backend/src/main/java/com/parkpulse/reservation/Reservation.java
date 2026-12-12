@@ -16,7 +16,10 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import org.springframework.lang.Nullable;
 
-/** A driver's hold on a space until {@code expiresAt}. Only ACTIVE reservations can change state. */
+/**
+ * A driver's booking of a space from {@code startsAt} until {@code expiresAt}. SCHEDULED bookings
+ * become ACTIVE shortly before they start; only SCHEDULED and ACTIVE ones can change state.
+ */
 @Entity
 @Table(name = "reservation")
 public class Reservation {
@@ -50,6 +53,11 @@ public class Reservation {
     @Column(name = "user_id")
     private Long userId;
 
+    /** Where the booking was before it had to move because its space was taken. */
+    @Nullable
+    @Column(name = "moved_from_code", length = 20)
+    private String movedFromCode;
+
     protected Reservation() {
     }
 
@@ -59,6 +67,16 @@ public class Reservation {
 
     public Reservation(Space space, String driverName, String plate, Instant startsAt, Instant expiresAt,
             @Nullable Long userId) {
+        this(space, driverName, plate, startsAt, expiresAt, userId, ReservationStatus.ACTIVE);
+    }
+
+    /** {@code status} is ACTIVE when the space is held right away, SCHEDULED for a later slot. */
+    public Reservation(Space space, String driverName, String plate, Instant startsAt, Instant expiresAt,
+            @Nullable Long userId, ReservationStatus status) {
+        if (!status.isLive()) {
+            throw new IllegalArgumentException("A new reservation is SCHEDULED or ACTIVE, not " + status);
+        }
+        this.status = status;
         this.userId = userId;
         this.space = space;
         this.driverName = driverName;
@@ -68,22 +86,41 @@ public class Reservation {
     }
 
     public void cancel() {
-        moveTo(ReservationStatus.CANCELLED);
+        transition(ReservationStatus.CANCELLED, ReservationStatus.SCHEDULED, ReservationStatus.ACTIVE);
     }
 
     public void expire() {
-        moveTo(ReservationStatus.EXPIRED);
+        transition(ReservationStatus.EXPIRED, ReservationStatus.SCHEDULED, ReservationStatus.ACTIVE);
     }
 
     public void fulfil() {
-        moveTo(ReservationStatus.FULFILLED);
+        transition(ReservationStatus.FULFILLED, ReservationStatus.ACTIVE);
     }
 
-    private void moveTo(ReservationStatus target) {
-        if (status != ReservationStatus.ACTIVE) {
-            throw new ConflictException("Reservation " + id + " is already " + status);
+    /** The slot is about to start: from now on the space is held. */
+    public void activate() {
+        transition(ReservationStatus.ACTIVE, ReservationStatus.SCHEDULED);
+    }
+
+    /** Its space was taken before the slot started: book {@code other} instead. */
+    public void relocateTo(Space other) {
+        if (status != ReservationStatus.SCHEDULED) {
+            throw new ConflictException("Reservation " + id + " is " + status + "; only SCHEDULED ones move");
         }
-        status = target;
+        if (movedFromCode == null) {
+            movedFromCode = space.getCode();
+        }
+        space = other;
+    }
+
+    private void transition(ReservationStatus target, ReservationStatus... allowedFrom) {
+        for (ReservationStatus from : allowedFrom) {
+            if (status == from) {
+                status = target;
+                return;
+            }
+        }
+        throw new ConflictException("Reservation " + id + " is already " + status);
     }
 
     public Long getId() {
@@ -117,5 +154,10 @@ public class Reservation {
     @Nullable
     public Long getUserId() {
         return userId;
+    }
+
+    @Nullable
+    public String getMovedFromCode() {
+        return movedFromCode;
     }
 }

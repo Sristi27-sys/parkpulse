@@ -2,7 +2,8 @@
 
 export type SpaceStatus = 'FREE' | 'OCCUPIED' | 'RESERVED';
 export type SpaceType = 'STANDARD' | 'EV' | 'ACCESSIBLE';
-export type ReservationStatus = 'ACTIVE' | 'EXPIRED' | 'CANCELLED' | 'FULFILLED';
+/** SCHEDULED: booked for a later slot, the space is not held yet. ACTIVE: the space is held. */
+export type ReservationStatus = 'SCHEDULED' | 'ACTIVE' | 'EXPIRED' | 'CANCELLED' | 'FULFILLED';
 
 export interface Garage {
   id: number;
@@ -72,6 +73,8 @@ export interface Reservation {
   startsAt: string;
   expiresAt: string;
   status: ReservationStatus;
+  /** Set when the booking had to move because a car was parked in its space. */
+  movedFromCode: string | null;
 }
 
 export interface CreateReservation {
@@ -79,6 +82,15 @@ export interface CreateReservation {
   driverName: string;
   plate: string;
   minutes: number;
+  /** ISO instant of a later slot, up to 7 days ahead; omitted for now. */
+  startsAt?: string;
+}
+
+/** A booked slot of a space, without the driver's details. */
+export interface BookingSlot {
+  startsAt: string;
+  expiresAt: string;
+  status: ReservationStatus;
 }
 
 export interface HourPoint {

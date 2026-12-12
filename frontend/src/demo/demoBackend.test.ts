@@ -165,3 +165,114 @@ describe('demoBaseQuery', () => {
     expect(demoBaseQuery(b, { url: '/api/unknown' })).toMatchObject({ error: { status: 404 } });
   });
 });
+
+describe('DemoBackend booking ahead', () => {
+  const at = (ms: number) => new Date(START.getTime() + ms).toISOString();
+  const HOUR = 60 * 60_000;
+
+  it('schedules a later slot without holding the space, and refuses an overlap', () => {
+    const b = backend();
+    const spaceId = freeSpaceId(b);
+    const booking = data(
+      b.reserve({
+        spaceId,
+        driverName: 'Asha',
+        plate: 'UP16AB1234',
+        minutes: 60,
+        startsAt: at(3 * HOUR),
+      }),
+    );
+
+    expect(booking.status).toBe('SCHEDULED');
+    expect(data(b.spacesOn(1)).find((s) => s.id === spaceId)?.status).toBe('FREE');
+    expect(data(b.slots(spaceId))).toEqual([
+      { startsAt: at(3 * HOUR), expiresAt: at(4 * HOUR), status: 'SCHEDULED' },
+    ]);
+
+    const clash = b.reserve({
+      spaceId,
+      driverName: 'Ravi',
+      plate: 'DL01AA0001',
+      minutes: 60,
+      startsAt: at(3.5 * HOUR),
+    });
+    expect('error' in clash && clash.error.status).toBe(409);
+    expect('error' in clash && clash.error.data.detail).toMatch(/already booked from/);
+  });
+
+  it('holds the space shortly before the slot, or moves the booking if a car is there', () => {
+    let now = START;
+    const b = new DemoBackend(seed as DemoSeed, () => now, seededRandom(1));
+    const [first, second] = data(b.spacesOn(1)).filter((s) => s.status === 'FREE');
+    const onTime = data(
+      b.reserve({
+        spaceId: first!.id,
+        driverName: 'A',
+        plate: 'UP16AB1234',
+        minutes: 30,
+        startsAt: at(HOUR),
+      }),
+    );
+    const displaced = data(
+      b.reserve({
+        spaceId: second!.id,
+        driverName: 'R',
+        plate: 'DL01AA0001',
+        minutes: 30,
+        startsAt: at(HOUR),
+      }),
+    );
+    // Park a car in the second space (as the simulator would).
+    (b as unknown as { spaces: Map<number, { status: string }> }).spaces.get(second!.id)!.status =
+      'OCCUPIED';
+
+    now = new Date(START.getTime() + HOUR - 5 * 60_000); // 5 minutes before the slot
+    b.holdDue(now);
+
+    const mine = (id: number) =>
+      data(b.reservationsFor(id === onTime.id ? 'UP16AB1234' : 'DL01AA0001')).find(
+        (r) => r.id === id,
+      )!;
+    expect(mine(onTime.id)).toMatchObject({
+      status: 'ACTIVE',
+      spaceId: first!.id,
+      movedFromCode: null,
+    });
+    expect(mine(displaced.id)).toMatchObject({ status: 'ACTIVE', movedFromCode: second!.code });
+    expect(mine(displaced.id).spaceId).not.toBe(second!.id);
+  });
+
+  it('expires a scheduled booking that never started and cancels one without touching the space', () => {
+    let now = START;
+    const b = new DemoBackend(seed as DemoSeed, () => now, seededRandom(1));
+    const spaceId = freeSpaceId(b);
+    const later = data(
+      b.reserve({
+        spaceId,
+        driverName: 'A',
+        plate: 'UP16AB1234',
+        minutes: 30,
+        startsAt: at(2 * HOUR),
+      }),
+    );
+    const held = data(b.reserve({ spaceId, driverName: 'B', plate: 'DL01AA0001', minutes: 30 }));
+    expect(data(b.cancel(later.id))).toBeNull();
+    expect(data(b.spacesOn(1)).find((s) => s.id === spaceId)?.status).toBe('RESERVED');
+
+    const another = data(
+      b.reserve({
+        spaceId,
+        driverName: 'C',
+        plate: 'KA01AA0001',
+        minutes: 30,
+        startsAt: at(3 * HOUR),
+      }),
+    );
+    expect(held.status).toBe('ACTIVE');
+    now = new Date(START.getTime() + 4 * HOUR);
+    b.tick();
+    expect(data(b.reservationsFor('KA01AA0001')).find((r) => r.id === another.id)?.status).not.toBe(
+      'SCHEDULED',
+    );
+  });
+});

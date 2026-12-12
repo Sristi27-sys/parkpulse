@@ -13,18 +13,24 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.parkpulse.common.ConflictException;
+import com.parkpulse.common.FieldValidationException;
+import com.parkpulse.config.AppProperties;
 import com.parkpulse.common.NotFoundException;
+import com.parkpulse.garage.Level;
 import com.parkpulse.garage.OccupancyEventType;
 import com.parkpulse.garage.Space;
 import com.parkpulse.garage.SpaceRepository;
 import com.parkpulse.garage.SpaceStatus;
 import com.parkpulse.garage.SpaceStatusRecorder;
+import com.parkpulse.garage.SpaceType;
 import com.parkpulse.reservation.ReservationDtos.CreateReservationRequest;
 import com.parkpulse.reservation.ReservationDtos.ReservationResponse;
 import com.parkpulse.support.TestData;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,7 +44,8 @@ class ReservationServiceTest {
     private final SpaceRepository spaces = mock(SpaceRepository.class);
     private final SpaceStatusRecorder recorder = mock(SpaceStatusRecorder.class);
     private final ReservationService service =
-            new ReservationService(reservations, spaces, recorder, Clock.fixed(NOW, ZoneOffset.UTC));
+            new ReservationService(reservations, spaces, recorder, Clock.fixed(NOW, ZoneOffset.UTC),
+                    new AppProperties(null, null, null, null, null));
 
     @BeforeEach
     void recorderAppliesTheStatus() {
@@ -47,7 +54,7 @@ class ReservationServiceTest {
             space.changeStatus(inv.getArgument(1), inv.getArgument(2));
             return null;
         }).when(recorder).change(any(), any(), any(), any());
-        when(reservations.save(any())).thenAnswer(inv -> {
+        when(reservations.saveAndFlush(any())).thenAnswer(inv -> {
             Reservation r = inv.getArgument(0);
             ReflectionTestUtils.setField(r, "id", 100L);
             return r;
@@ -151,5 +158,122 @@ class ReservationServiceTest {
         ReflectionTestUtils.setField(reservation, "id", 100L);
         when(reservations.findById(100L)).thenReturn(Optional.of(reservation));
         return reservation;
+    }
+
+    // ---- booking ahead -------------------------------------------------------------------------
+
+    @Test
+    void aLaterSlotIsScheduledWithoutHoldingTheSpace() {
+        Space space = TestData.space(7L, "L1-A07", SpaceStatus.OCCUPIED);
+        when(spaces.findById(7L)).thenReturn(Optional.of(space));
+        Instant at = NOW.plus(Duration.ofHours(3));
+
+        ReservationResponse created = service.reserve(new CreateReservationRequest(7L, "Asha", "UP16AB1234", 60, at));
+
+        assertThat(created.status()).isEqualTo(ReservationStatus.SCHEDULED);
+        assertThat(created.startsAt()).isEqualTo(at);
+        assertThat(created.expiresAt()).isEqualTo(at.plus(Duration.ofHours(1)));
+        assertThat(space.getStatus()).isEqualTo(SpaceStatus.OCCUPIED);
+        verifyNoInteractions(recorder);
+    }
+
+    @Test
+    void aSlotStartingWithinTheHoldLeadIsHeldRightAway() {
+        Space space = TestData.space(7L, "L1-A07", SpaceStatus.FREE);
+        when(spaces.findById(7L)).thenReturn(Optional.of(space));
+
+        ReservationResponse created = service.reserve(
+                new CreateReservationRequest(7L, "Asha", "UP16AB1234", 30, NOW.plus(Duration.ofMinutes(5))));
+
+        assertThat(created.status()).isEqualTo(ReservationStatus.ACTIVE);
+        assertThat(space.getStatus()).isEqualTo(SpaceStatus.RESERVED);
+    }
+
+    @Test
+    void anOverlappingSlotIsRefusedWithTheSlotInTheWay() {
+        Space space = TestData.space(7L, "L1-A07", SpaceStatus.FREE);
+        when(spaces.findById(7L)).thenReturn(Optional.of(space));
+        Reservation existing = new Reservation(space, "Ravi", "DL01AA0001", NOW.plus(Duration.ofHours(2)),
+                NOW.plus(Duration.ofHours(3)), null, ReservationStatus.SCHEDULED);
+        when(reservations.findLiveOverlapping(eq(7L), any(), any(), any())).thenReturn(List.of(existing));
+
+        // 09:30Z is 15:00 in Asia/Kolkata, so the clash runs 17:00-18:00 garage time.
+        assertThatThrownBy(() -> service.reserve(new CreateReservationRequest(
+                        7L, "Asha", "UP16AB1234", 90, NOW.plus(Duration.ofMinutes(90)))))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("Space L1-A07 is already booked from 12 Dec 17:00 to 12 Dec 18:00. "
+                        + "Pick another time or space.");
+        verify(reservations, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void refusesASlotTooFarAheadOrInThePast() {
+        when(spaces.findById(7L)).thenReturn(Optional.of(TestData.space(7L, "L1-A07", SpaceStatus.FREE)));
+
+        assertThatThrownBy(() -> service.reserve(new CreateReservationRequest(
+                        7L, "Asha", "UP16AB1234", 30, NOW.plus(Duration.ofDays(8)))))
+                .isInstanceOf(FieldValidationException.class)
+                .hasMessage("can be at most 7 days ahead");
+        assertThatThrownBy(() -> service.reserve(new CreateReservationRequest(
+                        7L, "Asha", "UP16AB1234", 30, NOW.minus(Duration.ofHours(1)))))
+                .isInstanceOf(FieldValidationException.class)
+                .hasMessage("must not be in the past");
+    }
+
+    @Test
+    void holdingAScheduledBookingReservesItsFreeSpace() {
+        Space space = TestData.space(7L, "L1-A07", SpaceStatus.FREE);
+        Reservation booking = scheduled(space);
+
+        assertThat(service.holdScheduled(100L, NOW)).isEqualTo(ReservationService.HoldOutcome.HELD);
+        assertThat(booking.getStatus()).isEqualTo(ReservationStatus.ACTIVE);
+        assertThat(space.getStatus()).isEqualTo(SpaceStatus.RESERVED);
+    }
+
+    @Test
+    void aBookingWhoseSpaceWasTakenMovesToTheNearestOpenSpace() {
+        Level level = TestData.level(1L);
+        Space taken = TestData.space(7L, "L1-A07", SpaceStatus.OCCUPIED, SpaceType.STANDARD, level, 80, 40);
+        Space near = TestData.space(8L, "L1-A08", SpaceStatus.FREE, SpaceType.STANDARD, level, 136, 40);
+        Space nearer = TestData.space(9L, "L1-A06", SpaceStatus.FREE, SpaceType.STANDARD, level, 24, 40);
+        Reservation booking = scheduled(taken);
+        when(spaces.findByGarageAndStatus(1L, SpaceStatus.FREE)).thenReturn(List.of(near, nearer));
+        // The nearer space already has a booking in that slot.
+        when(reservations.findLiveOverlapping(eq(9L), any(), any(), any())).thenReturn(List.of(booking));
+
+        assertThat(service.holdScheduled(100L, NOW)).isEqualTo(ReservationService.HoldOutcome.MOVED);
+        assertThat(booking.getSpace()).isSameAs(near);
+        assertThat(booking.getMovedFromCode()).isEqualTo("L1-A07");
+        assertThat(booking.getStatus()).isEqualTo(ReservationStatus.ACTIVE);
+        assertThat(near.getStatus()).isEqualTo(SpaceStatus.RESERVED);
+    }
+
+    @Test
+    void withNoSpaceToMoveToTheBookingWaits() {
+        Reservation booking = scheduled(TestData.space(7L, "L1-A07", SpaceStatus.OCCUPIED));
+        when(spaces.findByGarageAndStatus(1L, SpaceStatus.FREE)).thenReturn(List.of());
+
+        assertThat(service.holdScheduled(100L, NOW)).isEqualTo(ReservationService.HoldOutcome.WAITING);
+        assertThat(booking.getStatus()).isEqualTo(ReservationStatus.SCHEDULED);
+    }
+
+    @Test
+    void cancellingAScheduledBookingLeavesTheSpaceAlone() {
+        Space space = TestData.space(7L, "L1-A07", SpaceStatus.RESERVED); // held for someone else
+        Reservation booking = scheduled(space);
+
+        service.cancel(100L);
+
+        assertThat(booking.getStatus()).isEqualTo(ReservationStatus.CANCELLED);
+        assertThat(space.getStatus()).isEqualTo(SpaceStatus.RESERVED);
+        verifyNoInteractions(recorder);
+    }
+
+    private Reservation scheduled(Space space) {
+        Reservation r = new Reservation(space, "Asha", "UP16AB1234", NOW.plus(Duration.ofMinutes(8)),
+                NOW.plus(Duration.ofMinutes(38)), null, ReservationStatus.SCHEDULED);
+        ReflectionTestUtils.setField(r, "id", 100L);
+        when(reservations.findById(100L)).thenReturn(Optional.of(r));
+        return r;
     }
 }

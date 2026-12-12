@@ -23,7 +23,11 @@ public final class TestData {
     }
 
     public static Space space(Long id, String code, SpaceStatus status) {
-        Space space = new Space(level(1L), code, 80, 40, 52, 90, SpaceType.STANDARD);
+        return space(id, code, status, SpaceType.STANDARD, level(1L), 80, 40);
+    }
+
+    public static Space space(Long id, String code, SpaceStatus status, SpaceType type, Level level, int x, int y) {
+        Space space = new Space(level, code, x, y, 52, 90, type);
         ReflectionTestUtils.setField(space, "id", id);
         space.changeStatus(status, Instant.parse("2026-12-12T00:00:00Z"));
         return space;

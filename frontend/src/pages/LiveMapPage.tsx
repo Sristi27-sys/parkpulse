@@ -15,6 +15,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useGetLevelsQuery, useGetSpacesQuery, useGetSummaryQuery } from '../api/parkpulseApi';
 import type { Reservation, Space } from '../api/types';
+import { slotLabel } from '../format';
 import { GARAGE_ID } from '../config';
 import { useLiveSpaces, useLiveSummary } from '../live/useLiveSpaces';
 import { FloorMap } from '../map/FloorMap';
@@ -125,7 +126,11 @@ export default function LiveMapPage() {
             </Button>
           }
         >
-          {reserved && `Space ${reserved.spaceCode} is held for ${reserved.plate}.`}
+          {reserved &&
+            (reserved.status === 'SCHEDULED'
+              ? `Space ${reserved.spaceCode} is booked for ${reserved.plate}, ` +
+                `${slotLabel(reserved.startsAt, reserved.expiresAt)}.`
+              : `Space ${reserved.spaceCode} is held for ${reserved.plate}.`)}
         </Alert>
       </Snackbar>
     </Stack>

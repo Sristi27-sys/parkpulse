@@ -23,12 +23,16 @@ import { messageOf } from '../api/problem';
 import type { Reservation, ReservationStatus } from '../api/types';
 import { AuthDialog } from '../auth/AuthDialog';
 import { useSession } from '../auth/useSession';
-import { countdown } from '../format';
+import { countdown, slotLabel, startsIn } from '../format';
 import { useNow } from '../hooks/useNow';
 import { readPlate } from '../reservations/plateStorage';
 import { PLATE_PATTERN } from '../reservations/validation';
 
-const STATUS_COLOR: Record<ReservationStatus, 'success' | 'default' | 'warning' | 'info'> = {
+const STATUS_COLOR: Record<
+  ReservationStatus,
+  'success' | 'default' | 'warning' | 'info' | 'primary'
+> = {
+  SCHEDULED: 'primary',
   ACTIVE: 'success',
   FULFILLED: 'info',
   EXPIRED: 'default',
@@ -164,6 +168,7 @@ function ReservationCard({ reservation: r }: { reservation: Reservation }) {
   const now = useNow(1_000);
   const [cancel, { isLoading, error }] = useCancelReservationMutation();
   const active = r.status === 'ACTIVE';
+  const scheduled = r.status === 'SCHEDULED';
   const overdue = active && Date.parse(r.expiresAt) <= now;
 
   return (
@@ -185,10 +190,34 @@ function ReservationCard({ reservation: r }: { reservation: Reservation }) {
             <Chip size="small" label={r.status} color={STATUS_COLOR[r.status]} />
           </Box>
           <Typography variant="body2" color="text.secondary">
-            {r.driverName} · {r.plate} · from{' '}
-            {new Date(r.startsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+            {r.driverName} · {r.plate} · {slotLabel(r.startsAt, r.expiresAt)}
           </Typography>
+          {r.movedFromCode && (
+            <Typography variant="body2" color="warning.main">
+              Moved from {r.movedFromCode}: a car was parked there when your slot began.
+            </Typography>
+          )}
         </Box>
+        {scheduled && (
+          <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
+            <Box sx={{ textAlign: 'right' }}>
+              <Typography variant="caption" color="text.secondary">
+                Starts
+              </Typography>
+              <Typography variant="h6" component="p" sx={{ fontWeight: 700 }}>
+                {startsIn(r.startsAt, now)}
+              </Typography>
+            </Box>
+            <Button
+              variant="outlined"
+              color="error"
+              loading={isLoading}
+              onClick={() => void cancel(r.id)}
+            >
+              Cancel
+            </Button>
+          </Box>
+        )}
         {active && (
           <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
             <Box sx={{ textAlign: 'right' }}>

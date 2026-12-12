@@ -137,19 +137,24 @@ describe('ReserveDialog', () => {
     await store.dispatch(
       parkpulseApi.util.upsertQueryData('getSpaces', 1, [target, space(2, 'FREE')]),
     );
+    // The dialog also asks for the space's booked slots: answer that with none, the POST with 409.
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockResolvedValue(
-        new Response(
-          JSON.stringify({
-            status: 409,
-            title: 'Conflict',
-            detail: 'Someone else just changed this space.',
-          }),
-          {
-            status: 409,
-            headers: { 'Content-Type': 'application/problem+json' },
-          },
+      vi.fn().mockImplementation((request: Request) =>
+        Promise.resolve(
+          request.method === 'GET'
+            ? new Response('[]', { headers: { 'Content-Type': 'application/json' } })
+            : new Response(
+                JSON.stringify({
+                  status: 409,
+                  title: 'Conflict',
+                  detail: 'Someone else just changed this space.',
+                }),
+                {
+                  status: 409,
+                  headers: { 'Content-Type': 'application/problem+json' },
+                },
+              ),
         ),
       ),
     );
@@ -165,5 +170,53 @@ describe('ReserveDialog', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe('ReserveDialog booking ahead', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('books a later slot even when the space is taken right now', async () => {
+    const result = demoBackend.spacesOn(1);
+    if (!('data' in result)) throw new Error('no demo spaces');
+    const taken = result.data.find((s) => s.status === 'OCCUPIED')!;
+    const onReserved = vi.fn();
+    render(
+      <Provider
+        store={makeStore({ connection: { mode: 'demo', socket: 'idle', nextRetryAt: null } })}
+      >
+        <ReserveDialog space={taken} onClose={vi.fn()} onReserved={onReserved} />
+      </Provider>,
+    );
+    const dialog = screen.getByRole('dialog');
+    const user = userEvent.setup();
+    await user.type(within(dialog).getByLabelText(/driver name/i), 'Asha');
+    await user.type(within(dialog).getByLabelText(/number plate/i), 'UP16AB1234');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Later' }));
+    expect(within(dialog).queryByText(/was just taken/)).not.toBeInTheDocument();
+    expect(within(dialog).getByLabelText(/starts at/i)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Book' }));
+
+    await vi.waitFor(() => expect(onReserved).toHaveBeenCalledTimes(1));
+    expect(onReserved.mock.calls[0]?.[0]).toMatchObject({ status: 'SCHEDULED', spaceId: taken.id });
+  });
+});
+
+describe('validateReservation start time', () => {
+  const now = Date.parse('2026-12-12T10:00:00Z');
+  const base = { driverName: 'Asha', plate: 'UP16AB1234', minutes: 30 };
+
+  it('accepts a slot up to 7 days ahead, not in the past or beyond', () => {
+    expect(validateReservation({ ...base, startsAt: '2026-12-13T10:00:00Z' }, now)).toEqual({});
+    expect(validateReservation({ ...base, startsAt: '2026-12-12T09:00:00Z' }, now).startsAt).toBe(
+      'Pick a time in the future',
+    );
+    expect(validateReservation({ ...base, startsAt: '2026-12-20T10:00:00Z' }, now).startsAt).toBe(
+      'At most 7 days ahead',
+    );
+    expect(validateReservation({ ...base, startsAt: 'invalid' }, now).startsAt).toBe(
+      'Pick a date and time',
+    );
   });
 });
