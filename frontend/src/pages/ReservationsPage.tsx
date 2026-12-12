@@ -1,0 +1,166 @@
+import SearchIcon from '@mui/icons-material/Search';
+import {
+  Alert,
+  Box,
+  Button,
+  Card,
+  CardContent,
+  Chip,
+  CircularProgress,
+  InputAdornment,
+  Stack,
+  TextField,
+  Typography,
+} from '@mui/material';
+import { useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router';
+import { useCancelReservationMutation, useGetReservationsQuery } from '../api/parkpulseApi';
+import { messageOf } from '../api/problem';
+import type { Reservation, ReservationStatus } from '../api/types';
+import { countdown } from '../format';
+import { useNow } from '../hooks/useNow';
+import { readPlate } from '../reservations/plateStorage';
+import { PLATE_PATTERN } from '../reservations/validation';
+
+const STATUS_COLOR: Record<ReservationStatus, 'success' | 'default' | 'warning' | 'info'> = {
+  ACTIVE: 'success',
+  FULFILLED: 'info',
+  EXPIRED: 'default',
+  CANCELLED: 'warning',
+};
+
+export default function ReservationsPage() {
+  const [params, setParams] = useSearchParams();
+  const plate = params.get('plate') ?? '';
+  const [input, setInput] = useState(plate || readPlate());
+  const [inputError, setInputError] = useState<string | null>(null);
+  // Poll so a reservation that expires or is fulfilled updates its status here too.
+  const { data, isFetching, error } = useGetReservationsQuery(plate, {
+    skip: !plate,
+    pollingInterval: 10_000,
+  });
+
+  const search = (event: FormEvent) => {
+    event.preventDefault();
+    if (!PLATE_PATTERN.test(input)) {
+      setInputError('4–16 letters, digits, spaces or hyphens');
+      return;
+    }
+    setInputError(null);
+    setParams({ plate: input.trim() });
+  };
+
+  return (
+    <Stack spacing={2.5}>
+      <Box>
+        <Typography variant="h1">Reservations</Typography>
+        <Typography color="text.secondary">Look up the reservations for a number plate.</Typography>
+      </Box>
+
+      <Box
+        component="form"
+        onSubmit={search}
+        sx={{ display: 'flex', gap: 1.5, alignItems: 'flex-start' }}
+      >
+        <TextField
+          label="Number plate"
+          value={input}
+          onChange={(e) => setInput(e.target.value.toUpperCase())}
+          error={Boolean(inputError)}
+          helperText={inputError}
+          size="small"
+          sx={{ flex: 1, maxWidth: 360 }}
+          slotProps={{
+            input: {
+              startAdornment: (
+                <InputAdornment position="start">
+                  <SearchIcon fontSize="small" />
+                </InputAdornment>
+              ),
+            },
+          }}
+        />
+        <Button type="submit" variant="contained">
+          Find
+        </Button>
+      </Box>
+
+      {error && <Alert severity="error">{messageOf(error)}</Alert>}
+      {isFetching && !data && <CircularProgress size={28} />}
+      {plate && data?.length === 0 && (
+        <Alert severity="info">
+          No reservations for {plate}. Reserve a free space on the live map.
+        </Alert>
+      )}
+      <Stack spacing={1.5}>
+        {data?.map((r) => (
+          <ReservationCard key={r.id} reservation={r} />
+        ))}
+      </Stack>
+    </Stack>
+  );
+}
+
+function ReservationCard({ reservation: r }: { reservation: Reservation }) {
+  const now = useNow(1_000);
+  const [cancel, { isLoading, error }] = useCancelReservationMutation();
+  const active = r.status === 'ACTIVE';
+  const overdue = active && Date.parse(r.expiresAt) <= now;
+
+  return (
+    <Card>
+      <CardContent
+        sx={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: 2,
+          alignItems: 'center',
+          justifyContent: 'space-between',
+        }}
+      >
+        <Box>
+          <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+            <Typography variant="h2" component="h3">
+              {r.spaceCode}
+            </Typography>
+            <Chip size="small" label={r.status} color={STATUS_COLOR[r.status]} />
+          </Box>
+          <Typography variant="body2" color="text.secondary">
+            {r.driverName} · {r.plate} · from{' '}
+            {new Date(r.startsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+          </Typography>
+        </Box>
+        {active && (
+          <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
+            <Box sx={{ textAlign: 'right' }}>
+              <Typography variant="caption" color="text.secondary">
+                {overdue ? 'Expiring…' : 'Expires in'}
+              </Typography>
+              <Typography
+                variant="h5"
+                component="p"
+                sx={{ fontVariantNumeric: 'tabular-nums', fontWeight: 700 }}
+                aria-label="Time left"
+              >
+                {countdown(r.expiresAt, now)}
+              </Typography>
+            </Box>
+            <Button
+              variant="outlined"
+              color="error"
+              loading={isLoading}
+              onClick={() => void cancel(r.id)}
+            >
+              Cancel
+            </Button>
+          </Box>
+        )}
+        {error && (
+          <Alert severity="error" sx={{ width: '100%' }}>
+            {messageOf(error)}
+          </Alert>
+        )}
+      </CardContent>
+    </Card>
+  );
+}

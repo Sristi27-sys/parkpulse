@@ -1,0 +1,59 @@
+import LocalParkingIcon from '@mui/icons-material/LocalParking';
+import { AppBar, Box, Container, Tab, Tabs, Toolbar, Typography } from '@mui/material';
+import { Link, Outlet, useLocation } from 'react-router';
+import { ConnectionIndicator } from './ConnectionIndicator';
+import { DemoBanner } from './DemoBanner';
+
+const NAV = [
+  { path: '/', label: 'Live map' },
+  { path: '/reservations', label: 'Reservations' },
+  { path: '/analytics', label: 'Analytics' },
+  { path: '/simulator', label: 'Simulator' },
+  { path: '/about', label: 'About' },
+] as const;
+
+export function AppLayout() {
+  const { pathname } = useLocation();
+  const current = NAV.find((n) => n.path === pathname)?.path ?? false;
+
+  return (
+    <Box sx={{ minHeight: '100vh', bgcolor: 'background.default' }}>
+      <AppBar position="sticky" elevation={0}>
+        <Toolbar sx={{ gap: 1.5 }}>
+          <LocalParkingIcon aria-hidden />
+          <Typography
+            variant="h6"
+            component={Link}
+            to="/"
+            sx={{ color: 'inherit', textDecoration: 'none', fontWeight: 700 }}
+          >
+            ParkPulse
+          </Typography>
+          <Typography variant="body2" sx={{ opacity: 0.8, display: { xs: 'none', md: 'block' } }}>
+            Central Plaza, Noida
+          </Typography>
+          <Box sx={{ flexGrow: 1 }} />
+          <ConnectionIndicator />
+        </Toolbar>
+        <Tabs
+          value={current}
+          variant="scrollable"
+          scrollButtons="auto"
+          allowScrollButtonsMobile
+          textColor="inherit"
+          slotProps={{ indicator: { sx: { bgcolor: 'common.white', height: 3 } } }}
+          sx={{ px: { xs: 0, sm: 1 } }}
+          aria-label="Pages"
+        >
+          {NAV.map((n) => (
+            <Tab key={n.path} label={n.label} value={n.path} component={Link} to={n.path} />
+          ))}
+        </Tabs>
+      </AppBar>
+      <DemoBanner />
+      <Container component="main" maxWidth="lg" sx={{ py: { xs: 2, sm: 3 }, px: { xs: 2, sm: 3 } }}>
+        <Outlet />
+      </Container>
+    </Box>
+  );
+}

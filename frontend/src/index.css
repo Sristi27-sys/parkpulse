@@ -1,12 +1,10 @@
-:root {
-  font-family:
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    Roboto,
-    sans-serif;
+html,
+body,
+#root {
+  min-height: 100%;
 }
 
 body {
   margin: 0;
+  -webkit-font-smoothing: antialiased;
 }
