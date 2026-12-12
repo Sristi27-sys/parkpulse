@@ -1,6 +1,7 @@
 package com.parkpulse.events;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.parkpulse.garage.GarageDtos.GarageSummaryResponse;
@@ -10,6 +11,7 @@ import java.lang.reflect.Type;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
@@ -23,6 +25,7 @@ import org.springframework.messaging.simp.stomp.StompFrameHandler;
 import org.springframework.messaging.simp.stomp.StompHeaders;
 import org.springframework.messaging.simp.stomp.StompSession;
 import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter;
+import org.springframework.web.socket.WebSocketHttpHeaders;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
 
@@ -81,6 +84,25 @@ class StompIT extends PostgresIntegrationTest {
 
         assertThat(summary.garageId()).isEqualTo(1L);
         assertThat(summary.totals().total()).isEqualTo(120);
+    }
+
+    @Test
+    void theWebSocketHandshakeHonoursTheCorsOriginList() throws Exception {
+        WebSocketHttpHeaders allowed = new WebSocketHttpHeaders();
+        allowed.setOrigin("http://localhost:5173");
+        StompSession fromFrontend = client.connectAsync(url(), allowed, new StompSessionHandlerAdapter() {
+        }).get(10, TimeUnit.SECONDS);
+        assertThat(fromFrontend.isConnected()).isTrue();
+        fromFrontend.disconnect();
+
+        WebSocketHttpHeaders unknown = new WebSocketHttpHeaders();
+        unknown.setOrigin("https://evil.example");
+        assertThatThrownBy(() -> client.connectAsync(url(), unknown, new StompSessionHandlerAdapter() {
+        }).get(10, TimeUnit.SECONDS)).isInstanceOf(ExecutionException.class);
+    }
+
+    private String url() {
+        return "ws://localhost:" + port + "/ws";
     }
 
     /** SUBSCRIBE is asynchronous, so keep publishing until the subscription is live and a message lands. */
