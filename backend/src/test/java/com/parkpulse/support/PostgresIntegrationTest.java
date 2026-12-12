@@ -14,6 +14,8 @@ public abstract class PostgresIntegrationTest {
     static void datasource(DynamicPropertyRegistry registry) {
         TestDatabase.register(registry);
         registry.add("app.simulator.enabled", () -> "false");
+        // Tests fire many writes from 127.0.0.1; RateLimitIT turns limiting back on.
+        registry.add("app.rate-limit.enabled", () -> "false");
     }
 
     /** Removes reservations made by tests and frees the spaces they held. */

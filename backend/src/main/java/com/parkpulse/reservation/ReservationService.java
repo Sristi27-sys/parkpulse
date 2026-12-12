@@ -1,6 +1,8 @@
 package com.parkpulse.reservation;
 
+import com.parkpulse.account.Caller;
 import com.parkpulse.common.ConflictException;
+import com.parkpulse.common.ForbiddenException;
 import com.parkpulse.common.NotFoundException;
 import com.parkpulse.garage.OccupancyEventType;
 import com.parkpulse.garage.Space;
@@ -13,6 +15,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -42,6 +45,12 @@ public class ReservationService {
 
     @Transactional
     public ReservationResponse reserve(CreateReservationRequest request) {
+        return reserve(request, null);
+    }
+
+    /** Reserves for a guest ({@code caller} null) or links the reservation to the signed-in user. */
+    @Transactional
+    public ReservationResponse reserve(CreateReservationRequest request, @Nullable Caller caller) {
         Space space = spaces.findById(request.spaceId())
                 .orElseThrow(() -> new NotFoundException("Space", request.spaceId()));
         if (space.getStatus() != SpaceStatus.FREE) {
@@ -54,7 +63,8 @@ public class ReservationService {
                 request.driverName().strip(),
                 ReservationDtos.normalisePlate(request.plate()),
                 now,
-                now.plus(Duration.ofMinutes(request.minutes()))));
+                now.plus(Duration.ofMinutes(request.minutes())),
+                caller == null ? null : caller.userId()));
         return ReservationResponse.from(reservation);
     }
 
@@ -65,9 +75,30 @@ public class ReservationService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
+    public List<ReservationResponse> findMine(Long userId) {
+        return reservations.findByUserNewestFirst(userId).stream()
+                .map(ReservationResponse::from)
+                .toList();
+    }
+
     @Transactional
     public void cancel(Long reservationId) {
+        cancel(reservationId, null);
+    }
+
+    /**
+     * A guest reservation can be cancelled by anyone who has its id (as before accounts existed);
+     * one made while signed in only by its owner or an admin.
+     */
+    @Transactional
+    public void cancel(Long reservationId, @Nullable Caller caller) {
         Reservation reservation = find(reservationId);
+        Long owner = reservation.getUserId();
+        if (owner != null && (caller == null || !(caller.admin() || owner.equals(caller.userId())))) {
+            throw new ForbiddenException("Only the account that made reservation " + reservationId
+                    + " can cancel it.");
+        }
         reservation.cancel();
         release(reservation.getSpace(), clock.instant());
     }

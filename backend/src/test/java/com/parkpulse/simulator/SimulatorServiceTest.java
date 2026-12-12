@@ -65,7 +65,7 @@ class SimulatorServiceTest {
     }
 
     private SimulatorService service(boolean enabled, double rate) {
-        AppProperties properties = new AppProperties(null, null, new AppProperties.Simulator(enabled, rate));
+        AppProperties properties = new AppProperties(null, null, new AppProperties.Simulator(enabled, rate), null, null);
         return new SimulatorService(engine, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), properties);
     }
 

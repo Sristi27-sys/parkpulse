@@ -25,6 +25,8 @@ spring:
 # REST, actuator and Swagger live under /api; the STOMP endpoint stays at /ws.
 server:
   port: ${PORT:8080}
+  # Render terminates TLS in a proxy: trust its X-Forwarded-* headers so rate limits see the client address.
+  forward-headers-strategy: native
 
 management:
   endpoints:
@@ -60,3 +62,14 @@ app:
     events-per-second: 2
   reservations:
     expiry-check-ms: 15000
+  security:
+    # Set JWT_SECRET (32+ bytes) in production; blank means a random key per start.
+    jwt-secret: ${JWT_SECRET:}
+    token-ttl: 12h
+    admin-email: ${ADMIN_EMAIL:admin@parkpulse.dev}
+    # Blank: no admin account is created.
+    admin-password: ${ADMIN_PASSWORD:}
+  rate-limit:
+    enabled: ${APP_RATE_LIMIT_ENABLED:true}
+    auth-per-minute: 10
+    writes-per-minute: 30

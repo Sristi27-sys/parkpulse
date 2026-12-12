@@ -14,9 +14,15 @@ import {
 } from '@mui/material';
 import { useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router';
-import { useCancelReservationMutation, useGetReservationsQuery } from '../api/parkpulseApi';
+import {
+  useCancelReservationMutation,
+  useGetMyReservationsQuery,
+  useGetReservationsQuery,
+} from '../api/parkpulseApi';
 import { messageOf } from '../api/problem';
 import type { Reservation, ReservationStatus } from '../api/types';
+import { AuthDialog } from '../auth/AuthDialog';
+import { useSession } from '../auth/useSession';
 import { countdown } from '../format';
 import { useNow } from '../hooks/useNow';
 import { readPlate } from '../reservations/plateStorage';
@@ -54,8 +60,16 @@ export default function ReservationsPage() {
     <Stack spacing={2.5}>
       <Box>
         <Typography variant="h1">Reservations</Typography>
-        <Typography color="text.secondary">Look up the reservations for a number plate.</Typography>
+        <Typography color="text.secondary">
+          Your reservations, or look up the reservations for any number plate.
+        </Typography>
       </Box>
+
+      <MyReservations />
+
+      <Typography variant="h2" component="h2">
+        Find by number plate
+      </Typography>
 
       <Box
         component="form"
@@ -97,6 +111,51 @@ export default function ReservationsPage() {
           <ReservationCard key={r.id} reservation={r} />
         ))}
       </Stack>
+    </Stack>
+  );
+}
+
+/** Signed in: every reservation made from the account. Guest: an invitation to sign in. */
+function MyReservations() {
+  const session = useSession();
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const { data, isFetching, error } = useGetMyReservationsQuery(undefined, {
+    skip: !session,
+    pollingInterval: 10_000,
+  });
+
+  if (!session) {
+    return (
+      <Alert
+        severity="info"
+        action={
+          <Button color="inherit" size="small" onClick={() => setDialogOpen(true)}>
+            Sign in
+          </Button>
+        }
+      >
+        Sign in to keep all your reservations in one place. Guests can still reserve and look them
+        up by number plate.
+        <AuthDialog open={dialogOpen} onClose={() => setDialogOpen(false)} />
+      </Alert>
+    );
+  }
+
+  return (
+    <Stack spacing={1.5} component="section" aria-label="My reservations">
+      <Typography variant="h2" component="h2">
+        My reservations
+      </Typography>
+      {error && <Alert severity="error">{messageOf(error)}</Alert>}
+      {isFetching && !data && <CircularProgress size={28} />}
+      {data?.length === 0 && (
+        <Alert severity="info">
+          No reservations yet. Reserve a free space on the live map while signed in.
+        </Alert>
+      )}
+      {data?.map((r) => (
+        <ReservationCard key={r.id} reservation={r} />
+      ))}
     </Stack>
   );
 }

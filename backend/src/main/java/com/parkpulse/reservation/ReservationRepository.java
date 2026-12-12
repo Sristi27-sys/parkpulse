@@ -15,6 +15,13 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
             """)
     List<Reservation> findByPlateNewestFirst(@Param("plate") String plate);
 
+    @Query("""
+            select r from Reservation r join fetch r.space
+            where r.userId = :userId
+            order by r.startsAt desc
+            """)
+    List<Reservation> findByUserNewestFirst(@Param("userId") Long userId);
+
     @Query("select r.id from Reservation r where r.status = :status and r.expiresAt <= :now")
     List<Long> findIdsDueToExpire(@Param("status") ReservationStatus status, @Param("now") Instant now);
 

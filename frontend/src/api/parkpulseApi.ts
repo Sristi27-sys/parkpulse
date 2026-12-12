@@ -5,34 +5,57 @@ import {
   type FetchArgs,
   type FetchBaseQueryError,
 } from '@reduxjs/toolkit/query/react';
+import { selectSession, signedOut, type AuthState } from '../auth/authSlice';
 import { API_URL } from '../config';
 import type { ConnectionState } from '../connection/connectionSlice';
 import { demoBackend } from '../demo/demoBackend';
 import { demoBaseQuery } from '../demo/demoBaseQuery';
 import type {
+  AuthResponse,
   CreateReservation,
   Garage,
   GarageSummary,
   HourlyOccupancy,
   Level,
+  LoginRequest,
+  RegisterRequest,
   Reservation,
   SimulatorSettings,
   Space,
 } from './types';
 
-const liveBaseQuery = fetchBaseQuery({ baseUrl: API_URL });
+type State = { connection: ConnectionState; auth: AuthState };
 
-/** Live API or in-browser demo backend, decided per request by the connection mode. */
-const baseQuery: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryError> = (
+const liveBaseQuery = fetchBaseQuery({
+  baseUrl: API_URL,
+  prepareHeaders: (headers, { getState }) => {
+    const session = selectSession(getState() as State);
+    if (session) headers.set('Authorization', `Bearer ${session.token}`);
+    return headers;
+  },
+});
+
+/**
+ * Live API or in-browser demo backend, decided per request by the connection mode. A 401 on a
+ * request that carried a token means the sign-in expired or the key changed: drop the session so
+ * the next requests go out as a guest.
+ */
+const baseQuery: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryError> = async (
   args,
   api,
   extra,
 ) => {
-  const { mode } = (api.getState() as { connection: ConnectionState }).connection;
-  if (mode === 'demo') {
-    return demoBaseQuery(demoBackend, args) as { data: unknown } | { error: FetchBaseQueryError };
+  const state = api.getState() as State;
+  const session = selectSession(state);
+  const result =
+    state.connection.mode === 'demo'
+      ? (demoBaseQuery(demoBackend, args, session?.token) as
+          { data: unknown } | { error: FetchBaseQueryError })
+      : await liveBaseQuery(args, api, extra);
+  if ('error' in result && result.error?.status === 401 && session) {
+    api.dispatch(signedOut());
   }
-  return liveBaseQuery(args, api, extra);
+  return result;
 };
 
 export const parkpulseApi = createApi({
@@ -40,6 +63,17 @@ export const parkpulseApi = createApi({
   baseQuery,
   tagTypes: ['Reservations', 'Simulator', 'Spaces', 'Summary'],
   endpoints: (build) => ({
+    register: build.mutation<AuthResponse, RegisterRequest>({
+      query: (body) => ({ url: '/api/auth/register', method: 'POST', body }),
+    }),
+    login: build.mutation<AuthResponse, LoginRequest>({
+      query: (body) => ({ url: '/api/auth/login', method: 'POST', body }),
+    }),
+    /** The signed-in user's reservations; only requested while signed in. */
+    getMyReservations: build.query<Reservation[], void>({
+      query: () => '/api/reservations/mine',
+      providesTags: ['Reservations'],
+    }),
     getGarages: build.query<Garage[], void>({ query: () => '/api/garages' }),
     getLevels: build.query<Level[], number>({
       query: (garageId) => `/api/garages/${garageId}/levels`,
@@ -88,6 +122,9 @@ export const parkpulseApi = createApi({
 });
 
 export const {
+  useRegisterMutation,
+  useLoginMutation,
+  useGetMyReservationsQuery,
   useGetGaragesQuery,
   useGetLevelsQuery,
   useGetSpacesQuery,

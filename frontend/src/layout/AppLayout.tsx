@@ -1,6 +1,7 @@
 import LocalParkingIcon from '@mui/icons-material/LocalParking';
 import { AppBar, Box, Container, Tab, Tabs, Toolbar, Typography } from '@mui/material';
 import { Link, Outlet, useLocation } from 'react-router';
+import { AccountButton } from '../auth/AccountButton';
 import { ColorModeButton } from './ColorModeButton';
 import { ConnectionIndicator } from './ConnectionIndicator';
 import { DemoBanner } from './DemoBanner';
@@ -36,6 +37,7 @@ export function AppLayout() {
           <Box sx={{ flexGrow: 1 }} />
           <ConnectionIndicator />
           <ColorModeButton />
+          <AccountButton />
         </Toolbar>
         <Tabs
           value={current}

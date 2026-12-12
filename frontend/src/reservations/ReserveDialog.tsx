@@ -15,6 +15,7 @@ import { useState, type FormEvent } from 'react';
 import { useGetSpacesQuery, useReserveMutation } from '../api/parkpulseApi';
 import { problemOf } from '../api/problem';
 import type { Reservation, Space } from '../api/types';
+import { useSession } from '../auth/useSession';
 import { nearestFreeSpace } from '../map/nearest';
 import { statusLabels } from '../theme';
 import { readDriverName, readPlate, rememberDriver } from './plateStorage';
@@ -46,9 +47,10 @@ function ReserveForm({
   onClose,
   onReserved,
 }: { initial: Space } & Omit<ReserveDialogProps, 'space'>) {
+  const session = useSession();
   const [target, setTarget] = useState<Space>(initial);
   const [fields, setFields] = useState<ReservationFields>({
-    driverName: readDriverName(),
+    driverName: readDriverName() || (session?.user.displayName ?? ''),
     plate: readPlate(),
     minutes: 30,
   });
@@ -138,6 +140,7 @@ function ReserveForm({
                 The space is held for you and turns amber on everyone’s map.
                 {target.type === 'EV' && ' It has an EV charger.'}
                 {target.type === 'ACCESSIBLE' && ' It is an accessible space.'}
+                {session && ` Saved to ${session.user.displayName}’s reservations.`}
               </Typography>
             )}
           </Box>

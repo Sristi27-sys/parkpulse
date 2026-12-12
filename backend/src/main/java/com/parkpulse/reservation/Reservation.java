@@ -14,6 +14,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import org.springframework.lang.Nullable;
 
 /** A driver's hold on a space until {@code expiresAt}. Only ACTIVE reservations can change state. */
 @Entity
@@ -44,10 +45,21 @@ public class Reservation {
     @Column(nullable = false, length = 16)
     private ReservationStatus status = ReservationStatus.ACTIVE;
 
+    /** The signed-in user who made it; null for a guest reservation. */
+    @Nullable
+    @Column(name = "user_id")
+    private Long userId;
+
     protected Reservation() {
     }
 
     public Reservation(Space space, String driverName, String plate, Instant startsAt, Instant expiresAt) {
+        this(space, driverName, plate, startsAt, expiresAt, null);
+    }
+
+    public Reservation(Space space, String driverName, String plate, Instant startsAt, Instant expiresAt,
+            @Nullable Long userId) {
+        this.userId = userId;
         this.space = space;
         this.driverName = driverName;
         this.plate = plate;
@@ -100,5 +112,10 @@ public class Reservation {
 
     public ReservationStatus getStatus() {
         return status;
+    }
+
+    @Nullable
+    public Long getUserId() {
+        return userId;
     }
 }

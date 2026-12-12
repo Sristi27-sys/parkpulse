@@ -14,6 +14,7 @@ import { useState } from 'react';
 import { useGetSimulatorQuery, useUpdateSimulatorMutation } from '../api/parkpulseApi';
 import { messageOf } from '../api/problem';
 import { useAppSelector } from '../app/hooks';
+import { useSession } from '../auth/useSession';
 
 const MARKS = [0.2, 2, 5, 10, 20].map((value) => ({ value, label: `${value}/s` }));
 
@@ -22,6 +23,10 @@ export default function SimulatorPage() {
   const { data: settings, error: loadError } = useGetSimulatorQuery();
   const [update, { error: saveError }] = useUpdateSimulatorMutation();
   const [draftRate, setDraftRate] = useState<number | null>(null);
+  const session = useSession();
+  // The live simulator is shared by every visitor, so only an admin may change it. The demo
+  // simulator runs in this browser only, so anyone can.
+  const canChange = mode === 'demo' || session?.user.role === 'ADMIN';
 
   return (
     <Stack spacing={2.5}>
@@ -40,6 +45,12 @@ export default function SimulatorPage() {
           they control the server’s simulator for everyone.
         </Alert>
       )}
+      {mode === 'live' && !canChange && (
+        <Alert severity="info">
+          The live simulator is shared by everyone, so only an admin can change it.
+          {session ? ' Your account is not an admin.' : ' Sign in as the admin to change it.'}
+        </Alert>
+      )}
       {(loadError ?? saveError) && (
         <Alert severity="error">{messageOf(loadError ?? saveError)}</Alert>
       )}
@@ -52,6 +63,7 @@ export default function SimulatorPage() {
                 control={
                   <Switch
                     checked={settings.enabled}
+                    disabled={!canChange}
                     onChange={(e) => void update({ ...settings, enabled: e.target.checked })}
                   />
                 }
@@ -73,7 +85,7 @@ export default function SimulatorPage() {
                     setDraftRate(null);
                     void update({ ...settings, eventsPerSecond: value as number });
                   }}
-                  disabled={!settings.enabled}
+                  disabled={!settings.enabled || !canChange}
                   valueLabelDisplay="auto"
                 />
               </Box>

@@ -107,6 +107,32 @@ export interface SimulatorSettings {
   eventsPerSecond: number;
 }
 
+export type UserRole = 'USER' | 'ADMIN';
+
+export interface User {
+  id: number;
+  email: string;
+  displayName: string;
+  role: UserRole;
+}
+
+export interface AuthResponse {
+  token: string;
+  expiresAt: string;
+  user: User;
+}
+
+export interface RegisterRequest {
+  email: string;
+  password: string;
+  displayName: string;
+}
+
+export interface LoginRequest {
+  email: string;
+  password: string;
+}
+
 /** RFC 9457 error body. Validation errors carry `errors`. */
 export interface ProblemDetail {
   title?: string;

@@ -1,17 +1,22 @@
 import type {
+  AuthResponse,
   CreateReservation,
   Garage,
   GarageSummary,
   HourlyOccupancy,
   Level,
+  LoginRequest,
   ProblemDetail,
+  RegisterRequest,
   Reservation,
   SimulatorSettings,
   Space,
   SpaceStatus,
   SpaceUpdate,
   StatusCounts,
+  User,
 } from '../api/types';
+import { validateRegistration } from '../auth/validation';
 import { validateReservation } from '../reservations/validation';
 import { demoHourly } from './demoAnalytics';
 import { nextAction, RESERVED_CAR_MIN_DRIVE_MS, type Random } from './demoSimulator';
@@ -30,6 +35,7 @@ export type SpaceListener = (levelId: number, update: SpaceUpdate) => void;
 export type SummaryListener = (summary: GarageSummary) => void;
 
 const TICK_MS = 250;
+const DEMO_TOKEN_TTL_MS = 12 * 60 * 60_000;
 const SUMMARY_THROTTLE_MS = 1_000;
 
 /**
@@ -43,6 +49,12 @@ export class DemoBackend {
   private readonly spaces = new Map<number, Space>();
   private reservations: Reservation[] = [];
   private nextReservationId = 1;
+  /** Demo accounts live in memory only, so they are gone after a reload (and so are their tokens). */
+  private readonly users = new Map<number, { user: User; password: string }>();
+  private readonly tokens = new Map<string, number>();
+  /** Reservation id to the account that made it (guest reservations have none). */
+  private readonly owners = new Map<number, number>();
+  private nextUserId = 1;
   private settings: SimulatorSettings = { enabled: true, eventsPerSecond: 2 };
   private owed = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -61,6 +73,71 @@ export class DemoBackend {
     for (const space of seed.spaces) {
       this.spaces.set(space.id, { ...space, statusChangedAt: startedAt });
     }
+  }
+
+  // ---- accounts -------------------------------------------------------------------------------
+
+  register(request: RegisterRequest): DemoResult<AuthResponse> {
+    const errors = Object.entries(validateRegistration(request)).map(([field, message]) => ({
+      field,
+      message,
+    }));
+    if (errors.length > 0) {
+      return fail({
+        status: 400,
+        title: 'Validation failed',
+        detail: 'One or more fields are invalid.',
+        errors,
+      });
+    }
+    const email = request.email.trim().toLowerCase();
+    if ([...this.users.values()].some((u) => u.user.email === email)) {
+      return conflict('An account with this email already exists. Sign in instead.');
+    }
+    const user: User = {
+      id: this.nextUserId++,
+      email,
+      displayName: request.displayName.trim(),
+      role: 'USER',
+    };
+    this.users.set(user.id, { user, password: request.password });
+    return ok(this.issue(user));
+  }
+
+  login(request: LoginRequest): DemoResult<AuthResponse> {
+    const email = request.email.trim().toLowerCase();
+    const account = [...this.users.values()].find((u) => u.user.email === email);
+    if (!account || account.password !== request.password) {
+      return fail({
+        status: 401,
+        title: 'Unauthorized',
+        detail: 'Email or password is incorrect.',
+      });
+    }
+    return ok(this.issue(account.user));
+  }
+
+  myReservations(token: string | undefined): DemoResult<Reservation[]> {
+    const userId = this.userIdFor(token);
+    if (userId === null) return unauthorized(token);
+    return ok(
+      this.reservations
+        .filter((r) => this.owners.get(r.id) === userId)
+        .sort((a, b) => b.startsAt.localeCompare(a.startsAt))
+        .map((r) => ({ ...r })),
+    );
+  }
+
+  private issue(user: User): AuthResponse {
+    const token = `demo.${user.id}.${Math.random().toString(36).slice(2)}`;
+    this.tokens.set(token, user.id);
+    const expiresAt = new Date(this.now().getTime() + DEMO_TOKEN_TTL_MS).toISOString();
+    return { token, expiresAt, user: { ...user } };
+  }
+
+  /** The user a token belongs to; null for no token or an unknown one. */
+  private userIdFor(token: string | undefined): number | null {
+    return token ? (this.tokens.get(token) ?? null) : null;
   }
 
   // ---- endpoints ------------------------------------------------------------------------------
@@ -89,7 +166,9 @@ export class DemoBackend {
     return ok(this.computeSummary(garageId));
   }
 
-  reserve(request: CreateReservation): DemoResult<Reservation> {
+  reserve(request: CreateReservation, token?: string): DemoResult<Reservation> {
+    const userId = this.userIdFor(token);
+    if (token && userId === null) return unauthorized(token);
     const errors = validateReservation(request);
     const fields = Object.entries(errors).map(([field, message]) => ({ field, message }));
     if (fields.length > 0) {
@@ -119,6 +198,7 @@ export class DemoBackend {
       status: 'ACTIVE',
     };
     this.reservations.push(reservation);
+    if (userId !== null) this.owners.set(reservation.id, userId);
     return ok({ ...reservation });
   }
 
@@ -132,9 +212,19 @@ export class DemoBackend {
     );
   }
 
-  cancel(reservationId: number): DemoResult<null> {
+  cancel(reservationId: number, token?: string): DemoResult<null> {
+    const userId = this.userIdFor(token);
+    if (token && userId === null) return unauthorized(token);
     const reservation = this.reservations.find((r) => r.id === reservationId);
     if (!reservation) return notFound('Reservation', reservationId);
+    const owner = this.owners.get(reservationId);
+    if (owner !== undefined && owner !== userId) {
+      return fail({
+        status: 403,
+        title: 'Forbidden',
+        detail: `Only the account that made reservation ${reservationId} can cancel it.`,
+      });
+    }
     if (reservation.status !== 'ACTIVE') {
       return conflict(`Reservation ${reservationId} is already ${reservation.status}`);
     }
@@ -320,6 +410,17 @@ function fail<T>(problem: ProblemDetail): DemoResult<T> {
 
 function notFound<T>(resource: string, id: number): DemoResult<T> {
   return fail({ status: 404, title: 'Not found', detail: `${resource} ${id} was not found` });
+}
+
+/** Like the API: no token where one is needed, or a token this backend did not issue. */
+function unauthorized<T>(token: string | undefined): DemoResult<T> {
+  return fail({
+    status: 401,
+    title: 'Unauthorized',
+    detail: token
+      ? 'Your sign-in has expired or is invalid. Sign in again.'
+      : 'Sign in to do this.',
+  });
 }
 
 function conflict<T>(detail: string): DemoResult<T> {

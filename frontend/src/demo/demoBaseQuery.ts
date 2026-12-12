@@ -1,15 +1,32 @@
 import type { FetchArgs } from '@reduxjs/toolkit/query';
-import type { CreateReservation, SimulatorSettings } from '../api/types';
+import type {
+  CreateReservation,
+  LoginRequest,
+  RegisterRequest,
+  SimulatorSettings,
+} from '../api/types';
 import type { DemoBackend, DemoResult } from './demoBackend';
 
-/** Routes the same requests RTK Query would send to the API onto the in-memory demo backend. */
-export function demoBaseQuery(backend: DemoBackend, args: string | FetchArgs): DemoResult<unknown> {
+/**
+ * Routes the same requests RTK Query would send to the API onto the in-memory demo backend.
+ * `token` stands in for the Authorization header.
+ */
+export function demoBaseQuery(
+  backend: DemoBackend,
+  args: string | FetchArgs,
+  token?: string,
+): DemoResult<unknown> {
   const request = typeof args === 'string' ? { url: args } : args;
   const method = (request.method ?? 'GET').toUpperCase();
   const params = (request.params ?? {}) as Record<string, string | undefined>;
   const url = request.url;
   let m: RegExpMatchArray | null;
 
+  if (method === 'POST' && url === '/api/auth/register')
+    return backend.register(request.body as RegisterRequest);
+  if (method === 'POST' && url === '/api/auth/login')
+    return backend.login(request.body as LoginRequest);
+  if (method === 'GET' && url === '/api/reservations/mine') return backend.myReservations(token);
   if (method === 'GET' && url === '/api/garages') return backend.garages();
   if (method === 'GET' && (m = url.match(/^\/api\/garages\/(\d+)\/levels$/)))
     return backend.levels(Number(m[1]));
@@ -21,11 +38,11 @@ export function demoBaseQuery(backend: DemoBackend, args: string | FetchArgs): D
     return backend.hourly(Number(m[1]), params.date ?? '');
   }
   if (method === 'POST' && url === '/api/reservations')
-    return backend.reserve(request.body as CreateReservation);
+    return backend.reserve(request.body as CreateReservation, token);
   if (method === 'GET' && url === '/api/reservations')
     return backend.reservationsFor(params.plate ?? '');
   if (method === 'DELETE' && (m = url.match(/^\/api\/reservations\/(\d+)$/)))
-    return backend.cancel(Number(m[1]));
+    return backend.cancel(Number(m[1]), token);
   if (method === 'GET' && url === '/api/simulator') return backend.simulator();
   if (method === 'PUT' && url === '/api/simulator')
     return backend.updateSimulator(request.body as SimulatorSettings);

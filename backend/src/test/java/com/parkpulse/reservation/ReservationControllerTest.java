@@ -2,9 +2,13 @@ package com.parkpulse.reservation;
 
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -13,18 +17,26 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.parkpulse.account.Caller;
+import com.parkpulse.account.TokenService;
 import com.parkpulse.common.ConflictException;
+import com.parkpulse.common.ForbiddenException;
 import com.parkpulse.reservation.ReservationDtos.ReservationResponse;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import com.parkpulse.security.SecurityConfig;
 
+@Import(SecurityConfig.class)
 @WebMvcTest(ReservationController.class)
 class ReservationControllerTest {
 
@@ -38,7 +50,7 @@ class ReservationControllerTest {
 
     @Test
     void createsAReservation() throws Exception {
-        when(service.reserve(any())).thenReturn(response(ReservationStatus.ACTIVE));
+        when(service.reserve(any(), any())).thenReturn(response(ReservationStatus.ACTIVE));
 
         mvc.perform(post("/api/reservations").contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -78,7 +90,7 @@ class ReservationControllerTest {
 
     @Test
     void aSpaceThatIsNotFreeIsA409() throws Exception {
-        when(service.reserve(any())).thenThrow(new ConflictException("Space L1-A07 is OCCUPIED, not FREE"));
+        when(service.reserve(any(), any())).thenThrow(new ConflictException("Space L1-A07 is OCCUPIED, not FREE"));
 
         mvc.perform(post("/api/reservations").contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -90,7 +102,7 @@ class ReservationControllerTest {
 
     @Test
     void losingTheOptimisticLockRaceIsA409() throws Exception {
-        when(service.reserve(any())).thenThrow(new ObjectOptimisticLockingFailureException("Space", 7L));
+        when(service.reserve(any(), any())).thenThrow(new ObjectOptimisticLockingFailureException("Space", 7L));
 
         mvc.perform(post("/api/reservations").contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -123,11 +135,72 @@ class ReservationControllerTest {
 
     @Test
     void cancellingAFinishedReservationIsA409() throws Exception {
-        doThrow(new ConflictException("Reservation 100 is already EXPIRED")).when(service).cancel(100L);
+        doThrow(new ConflictException("Reservation 100 is already EXPIRED")).when(service).cancel(eq(100L), any());
 
         mvc.perform(delete("/api/reservations/100"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value("Reservation 100 is already EXPIRED"));
+    }
+
+    @Test
+    void aGuestReservationIsNotLinkedToAnAccount() throws Exception {
+        when(service.reserve(any(), any())).thenReturn(response(ReservationStatus.ACTIVE));
+
+        mvc.perform(post("/api/reservations").contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isCreated());
+        verify(service).reserve(any(), isNull());
+    }
+
+    @Test
+    void aSignedInReservationCarriesTheCaller() throws Exception {
+        when(service.reserve(any(), any())).thenReturn(response(ReservationStatus.ACTIVE));
+
+        mvc.perform(post("/api/reservations").with(user(42, "USER"))
+                        .contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isCreated());
+        verify(service).reserve(any(), eq(new Caller(42L, "Asha", false)));
+    }
+
+    @Test
+    void myReservationsNeedASignIn() throws Exception {
+        mvc.perform(get("/api/reservations/mine"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.title").value("Unauthorized"));
+    }
+
+    @Test
+    void listsMyReservations() throws Exception {
+        when(service.findMine(42L)).thenReturn(List.of(response(ReservationStatus.ACTIVE)));
+
+        mvc.perform(get("/api/reservations/mine").with(user(42, "USER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].spaceCode").value("L1-A07"));
+    }
+
+    @Test
+    void cancellingSomeoneElsesReservationIsA403() throws Exception {
+        doThrow(new ForbiddenException("Only the account that made reservation 100 can cancel it."))
+                .when(service).cancel(eq(100L), any());
+
+        mvc.perform(delete("/api/reservations/100").with(user(7, "USER")))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void anInvalidTokenIsRejectedEvenOnAPublicEndpoint() throws Exception {
+        mvc.perform(get("/api/reservations").param("plate", "UP16AB1234")
+                        .header("Authorization", "Bearer not-a-jwt"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.detail").value("Your sign-in has expired or is invalid. Sign in again."));
+    }
+
+    private static final String BODY = """
+            {"spaceId": 7, "driverName": "Asha", "plate": "UP16 AB 1234", "minutes": 30}""";
+
+    static JwtRequestPostProcessor user(long id, String role) {
+        return jwt().jwt(j -> j.subject(Long.toString(id)).claim("name", "Asha")
+                        .claim(TokenService.ROLES_CLAIM, List.of(role)))
+                .authorities(new SimpleGrantedAuthority("ROLE_" + role));
     }
 
     private static ReservationResponse response(ReservationStatus status) {
