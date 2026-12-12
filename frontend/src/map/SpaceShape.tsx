@@ -1,4 +1,3 @@
-import type { KonvaEventObject } from 'konva/lib/Node';
 import { memo } from 'react';
 import { Group, Rect, Text } from 'react-konva';
 import type { Space } from '../api/types';
@@ -7,7 +6,7 @@ interface SpaceShapeProps {
   space: Space;
   fill: string;
   textColor: string;
-  onHover: (space: Space | null, event?: KonvaEventObject<MouseEvent>) => void;
+  onHover: (space: Space | null) => void;
   onSelect: (space: Space) => void;
 }
 
@@ -30,11 +29,10 @@ export const SpaceShape = memo(function SpaceShape({
       x={space.x}
       y={space.y}
       onMouseEnter={(e) => {
-        onHover(space, e);
+        onHover(space);
         const container = e.target.getStage()?.container();
         if (container) container.style.cursor = 'pointer';
       }}
-      onMouseMove={(e) => onHover(space, e)}
       onMouseLeave={(e) => {
         onHover(null);
         const container = e.target.getStage()?.container();

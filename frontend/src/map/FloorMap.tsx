@@ -19,10 +19,12 @@ interface FloorMapProps {
   onSelectSpace: (space: Space) => void;
 }
 
-interface Hover {
-  space: Space;
-  x: number;
-  y: number;
+/** Where a space sits on screen, in pixels inside the map container. */
+interface Anchor {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
 }
 
 const MIN_ZOOM = 0.5;
@@ -36,7 +38,7 @@ export function FloorMap({ level, spaces, onSelectSpace }: FloorMapProps) {
   const width = useContainerWidth(containerRef);
   const [zoom, setZoom] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
-  const [hover, setHover] = useState<Hover | null>(null);
+  const [hover, setHover] = useState<Space | null>(null);
 
   const fit = width / level.width;
   // On a phone the whole level is too small to read: start at 2x showing the full height, pan sideways.
@@ -48,10 +50,14 @@ export function FloorMap({ level, spaces, onSelectSpace }: FloorMapProps) {
   const colors = statusColors[theme.palette.mode];
   const dark = theme.palette.mode === 'dark';
 
-  const onHover = useCallback((space: Space | null, event?: KonvaEventObject<MouseEvent>) => {
-    const pointer = event?.target.getStage()?.getPointerPosition();
-    setHover(space && pointer ? { space, x: pointer.x, y: pointer.y } : null);
-  }, []);
+  const onHover = useCallback((space: Space | null) => setHover(space), []);
+  // Pinned to the space, not the pointer: it stays put while the mouse moves over the space.
+  const anchor: Anchor | null = hover && {
+    left: offset.x + hover.x * scale,
+    right: offset.x + (hover.x + hover.w) * scale,
+    top: offset.y + hover.y * scale,
+    bottom: offset.y + (hover.y + hover.h) * scale,
+  };
 
   const zoomAround = (factor: number, point = { x: width / 2, y: height / 2 }) => {
     const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom * factor));
@@ -85,6 +91,7 @@ export function FloorMap({ level, spaces, onSelectSpace }: FloorMapProps) {
           x={offset.x}
           y={offset.y}
           draggable
+          onDragStart={() => setHover(null)}
           onDragEnd={(e) => {
             if (e.target === e.target.getStage()) setOffset({ x: e.target.x(), y: e.target.y() });
           }}
@@ -160,7 +167,9 @@ export function FloorMap({ level, spaces, onSelectSpace }: FloorMapProps) {
         </Tooltip>
       </Paper>
 
-      {hover && <SpaceTooltip hover={hover} containerWidth={width} />}
+      {hover && anchor && (
+        <SpaceTooltip space={hover} anchor={anchor} width={width} height={height} />
+      )}
       {compact && (
         <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
           Drag to pan · use + / − to zoom · tap a green space to reserve, a taken one for an alert
@@ -192,19 +201,34 @@ function Lane({
   );
 }
 
-function SpaceTooltip({ hover, containerWidth }: { hover: Hover; containerWidth: number }) {
+const GAP = 6;
+
+function SpaceTooltip({
+  space,
+  anchor,
+  width,
+  height,
+}: {
+  space: Space;
+  anchor: Anchor;
+  width: number;
+  height: number;
+}) {
   const now = useNow(1_000);
-  const { space } = hover;
-  const flip = hover.x > containerWidth - 200;
+  // Below the space, or above it when there is no room underneath; right-aligned near the right edge.
+  const above = anchor.bottom > height - 100;
+  const flip = anchor.left > width - 200;
   return (
     <Paper
       role="tooltip"
       elevation={4}
       sx={{
         position: 'absolute',
-        top: hover.y + 14,
-        left: flip ? undefined : hover.x + 14,
-        right: flip ? containerWidth - hover.x + 14 : undefined,
+        top: above ? anchor.top - GAP : anchor.bottom + GAP,
+        transform: above ? 'translateY(-100%)' : undefined,
+        left: flip ? undefined : Math.max(0, anchor.left),
+        right: flip ? Math.max(0, width - anchor.right) : undefined,
+        zIndex: 1,
         px: 1.5,
         py: 1,
         pointerEvents: 'none',
