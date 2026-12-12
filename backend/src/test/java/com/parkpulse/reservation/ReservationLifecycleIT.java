@@ -71,6 +71,20 @@ class ReservationLifecycleIT extends PostgresIntegrationTest {
     }
 
     @Test
+    void onlyReservationsMadeBeforeTheCutOffAreDueForArrival() {
+        ReservationResponse fresh = reservations.reserve(
+                new CreateReservationRequest(freeSpaceId(jdbc, 6), "Asha", "UP16AB1234", 30));
+        ReservationResponse older = reservations.reserve(
+                new CreateReservationRequest(freeSpaceId(jdbc, 7), "Ravi", "DL01AA0001", 30));
+        jdbc.update("update reservation set starts_at = starts_at - interval '10 minutes', "
+                + "expires_at = expires_at - interval '10 minutes' where id = ?", older.id());
+
+        assertThat(reservations.activeIdsStartedBy(Instant.now().minusSeconds(5 * 60)))
+                .contains(older.id())
+                .doesNotContain(fresh.id());
+    }
+
+    @Test
     void aReservedSpaceCannotBeTakenByAnotherCar() {
         long spaceId = freeSpaceId(jdbc, 4);
         reservations.reserve(new CreateReservationRequest(spaceId, "Asha", "UP16AB1234", 30));

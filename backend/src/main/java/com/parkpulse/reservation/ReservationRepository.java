@@ -18,6 +18,7 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
     @Query("select r.id from Reservation r where r.status = :status and r.expiresAt <= :now")
     List<Long> findIdsDueToExpire(@Param("status") ReservationStatus status, @Param("now") Instant now);
 
-    @Query("select r.id from Reservation r where r.status = :status")
-    List<Long> findIdsByStatus(@Param("status") ReservationStatus status);
+    @Query("select r.id from Reservation r where r.status = :status and r.startsAt <= :startedBy")
+    List<Long> findIdsByStatusStartedBy(
+            @Param("status") ReservationStatus status, @Param("startedBy") Instant startedBy);
 }

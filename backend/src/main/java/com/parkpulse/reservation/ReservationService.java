@@ -89,9 +89,10 @@ public class ReservationService {
         return reservations.findIdsDueToExpire(ReservationStatus.ACTIVE, now);
     }
 
+    /** ACTIVE reservations made at or before {@code startedBy}, i.e. whose car could have arrived by now. */
     @Transactional(readOnly = true)
-    public List<Long> activeIds() {
-        return reservations.findIdsByStatus(ReservationStatus.ACTIVE);
+    public List<Long> activeIdsStartedBy(Instant startedBy) {
+        return reservations.findIdsByStatusStartedBy(ReservationStatus.ACTIVE, startedBy);
     }
 
     @Transactional

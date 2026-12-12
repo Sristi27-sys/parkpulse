@@ -39,7 +39,7 @@ class SimulatorEngineTest {
     @Test
     void anEmptyGarageInRushHourGetsAnArrivalInAFreeSpace() {
         occupancy(10, 0);
-        when(reservations.activeIds()).thenReturn(List.of());
+        when(reservations.activeIdsStartedBy(any())).thenReturn(List.of());
 
         Outcome outcome = engine(0.5).step(MORNING_RUSH);
 
@@ -61,7 +61,7 @@ class SimulatorEngineTest {
     @Test
     void reservedSpacesAreOnlyTakenByTheirReservedCar() {
         occupancy(10, 1);
-        when(reservations.activeIds()).thenReturn(List.of(42L));
+        when(reservations.activeIdsStartedBy(any())).thenReturn(List.of(42L));
 
         // first draw: arrive; second draw (< 0.25): it is the reserved car
         Outcome outcome = engine(0.1).step(MORNING_RUSH);
@@ -72,9 +72,23 @@ class SimulatorEngineTest {
     }
 
     @Test
+    void aReservedCarIsOnlyExpectedAfterTheMinimumDriveTime() {
+        occupancy(10, 1);
+        when(reservations.activeIdsStartedBy(any())).thenReturn(List.of());
+
+        engine(0.1).step(MORNING_RUSH);
+
+        // Only reservations made at least 5 minutes ago are candidates for arrival...
+        verify(reservations).activeIdsStartedBy(MORNING_RUSH.minus(SimulatorEngine.RESERVED_CAR_MIN_DRIVE));
+        // ...so with none due, this arrival is an ordinary car in a FREE space.
+        verify(reservations, never()).fulfil(anyLong(), any());
+        verify(occupancy).carArrived(any(), any());
+    }
+
+    @Test
     void randomArrivalsPickFromFreeSpacesOnly() {
         occupancy(10, 1);
-        when(reservations.activeIds()).thenReturn(List.of(42L));
+        when(reservations.activeIdsStartedBy(any())).thenReturn(List.of(42L));
 
         engine(0.4).step(MORNING_RUSH); // arrive, but not the reserved car (0.4 >= 0.25)
 

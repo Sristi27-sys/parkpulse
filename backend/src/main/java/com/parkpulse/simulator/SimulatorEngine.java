@@ -5,6 +5,7 @@ import com.parkpulse.garage.OccupancyService;
 import com.parkpulse.garage.SpaceRepository;
 import com.parkpulse.garage.SpaceStatus;
 import com.parkpulse.reservation.ReservationService;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.List;
@@ -20,8 +21,15 @@ import org.springframework.stereotype.Component;
 @Component
 public class SimulatorEngine {
 
-    /** Share of arrivals that are a reserved car turning up, while any reservation is active. */
+    /** Share of arrivals that are a reserved car turning up, while any reservation is due. */
     static final double RESERVED_ARRIVAL_SHARE = 0.25;
+
+    /**
+     * A driver who has just reserved still has to drive here: their car cannot "arrive" for the
+     * first 5 minutes, so a new reservation stays visibly RESERVED rather than flipping to OCCUPIED
+     * within a second during rush hour. Holds are at least 15 minutes, so every one can be fulfilled.
+     */
+    static final Duration RESERVED_CAR_MIN_DRIVE = Duration.ofMinutes(5);
 
     public enum Outcome { ARRIVED, RESERVED_CAR_ARRIVED, LEFT, NOTHING_TO_DO }
 
@@ -59,9 +67,9 @@ public class SimulatorEngine {
     }
 
     private Outcome arrive(Instant now) {
-        List<Long> active = reservations.activeIds();
-        if (!active.isEmpty() && random.nextDouble() < RESERVED_ARRIVAL_SHARE) {
-            reservations.fulfil(pick(active), now);
+        List<Long> due = reservations.activeIdsStartedBy(now.minus(RESERVED_CAR_MIN_DRIVE));
+        if (!due.isEmpty() && random.nextDouble() < RESERVED_ARRIVAL_SHARE) {
+            reservations.fulfil(pick(due), now);
             return Outcome.RESERVED_CAR_ARRIVED;
         }
         List<Long> free = spaces.findIdsByStatus(SpaceStatus.FREE);
