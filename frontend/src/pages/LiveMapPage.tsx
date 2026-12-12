@@ -16,7 +16,8 @@ import { useNavigate } from 'react-router';
 import { useGetLevelsQuery, useGetSpacesQuery, useGetSummaryQuery } from '../api/parkpulseApi';
 import type { Reservation, Space } from '../api/types';
 import { slotLabel } from '../format';
-import { GARAGE_ID } from '../config';
+import { GaragePicker } from '../garage/GaragePicker';
+import { useGarage } from '../garage/useGarage';
 import { useLiveSpaces, useLiveSummary } from '../live/useLiveSpaces';
 import { FloorMap } from '../map/FloorMap';
 import { Legend, SummaryCards } from '../map/SummaryCards';
@@ -24,11 +25,17 @@ import { WatchDialog } from '../notifications/WatchDialog';
 import { ReserveDialog } from '../reservations/ReserveDialog';
 
 export default function LiveMapPage() {
+  const { garageId } = useGarage();
+  // Keyed by garage, so switching garage starts again on its first level.
+  return <GarageLiveMap key={garageId} garageId={garageId} />;
+}
+
+function GarageLiveMap({ garageId }: { garageId: number }) {
   const navigate = useNavigate();
-  const { data: levels, isError: levelsFailed } = useGetLevelsQuery(GARAGE_ID);
+  const { data: levels, isError: levelsFailed } = useGetLevelsQuery(garageId);
   // Live events only patch the level on screen. Refetch when a level (or this page) is shown again,
   // otherwise a cached level would show spaces as they were when you last looked.
-  const { data: summary } = useGetSummaryQuery(GARAGE_ID, { refetchOnMountOrArgChange: true });
+  const { data: summary } = useGetSummaryQuery(garageId, { refetchOnMountOrArgChange: true });
   const [levelIndex, setLevelIndex] = useState(0);
   const level = levels?.[Math.min(levelIndex, levels.length - 1)];
   const { data: spaces, isError: spacesFailed } = useGetSpacesQuery(level?.id ?? 0, {
@@ -39,18 +46,29 @@ export default function LiveMapPage() {
   const [reserved, setReserved] = useState<Reservation | null>(null);
 
   useLiveSpaces(level?.id);
-  useLiveSummary(GARAGE_ID);
+  useLiveSummary(garageId);
 
   const levelCounts = summary?.levels.find((l) => l.levelId === level?.id)?.counts;
 
   return (
     <Stack spacing={2.5}>
-      <Box>
-        <Typography variant="h1">Live floor map</Typography>
-        <Typography color="text.secondary">
-          Spaces change colour the moment a sensor reports a car arriving or leaving. Click a green
-          space to reserve it, or a taken one to get an alert when it frees up.
-        </Typography>
+      <Box
+        sx={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: 2,
+          justifyContent: 'space-between',
+          alignItems: 'flex-end',
+        }}
+      >
+        <Box sx={{ flex: '1 1 420px' }}>
+          <Typography variant="h1">Live floor map</Typography>
+          <Typography color="text.secondary">
+            Spaces change colour the moment a sensor reports a car arriving or leaving. Click a
+            green space to reserve it, or a taken one to get an alert when it frees up.
+          </Typography>
+        </Box>
+        <GaragePicker />
       </Box>
 
       <SummaryCards totals={summary?.totals} />

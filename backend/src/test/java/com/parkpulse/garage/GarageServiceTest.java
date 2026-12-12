@@ -26,7 +26,7 @@ class GarageServiceTest {
 
     @BeforeEach
     void setUp() {
-        Garage garage = new Garage("Central Plaza", "Noida");
+        Garage garage = new Garage("Central Plaza", "Noida", "Sector 18, Noida", 28.5708, 77.3261);
         level1 = withId(new Level(garage, "Level 1", 1, 1000, 640), 10L);
         level2 = withId(new Level(garage, "Level 2", 2, 1000, 640), 20L);
     }

@@ -4,6 +4,7 @@ import type {
   BookingSlot,
   CreateReservation,
   Garage,
+  GarageStats,
   GarageSummary,
   HourlyOccupancy,
   Level,
@@ -29,7 +30,7 @@ import { HOLD_LEAD_MS, validateReservation } from '../reservations/validation';
 import { demoHourly } from './demoAnalytics';
 import { nextAction, RESERVED_CAR_MIN_DRIVE_MS, type Random } from './demoSimulator';
 import seedJson from './seed.json';
-import { garageHour } from './time';
+import { garageDate, garageHour } from './time';
 
 export interface DemoSeed {
   garages: Garage[];
@@ -90,7 +91,8 @@ export class DemoBackend {
     this.random = random;
     this.garageList = seed.garages;
     this.levelList = seed.levels;
-    this.rateList = seed.rates ?? [];
+    // Copied: the admin page edits rates, and the seed is shared by every demo backend.
+    this.rateList = (seed.rates ?? []).map((r) => ({ ...r }));
     const startedAt = this.now().toISOString();
     for (const space of seed.spaces) {
       this.spaces.set(space.id, { ...space, statusChangedAt: startedAt });
@@ -391,6 +393,50 @@ export class DemoBackend {
   }
 
   // ---- pricing and the simulated checkout -----------------------------------------------------
+
+  /** Admin page figures. Demo mode has no admin login: the data is this browser's own. */
+  adminStats(garageId: number): DemoResult<GarageStats> {
+    if (!this.garageList.some((g) => g.id === garageId)) return notFound('Garage', garageId);
+    const today = garageDate(this.now());
+    const levels = new Set(this.levelList.filter((l) => l.garageId === garageId).map((l) => l.id));
+    const here = this.reservations.filter((r) => levels.has(r.levelId));
+    const paidToday = here.filter((r) => {
+      const paidAt = this.payments.get(r.id)?.paidAt;
+      return (
+        r.paymentStatus === 'PAID' && paidAt !== undefined && garageDate(new Date(paidAt)) === today
+      );
+    });
+    return ok({
+      garageId,
+      bookingsToday: here.filter((r) => garageDate(new Date(r.startsAt)) === today).length,
+      activeHolds: here.filter((r) => r.status === 'ACTIVE').length,
+      scheduled: here.filter((r) => r.status === 'SCHEDULED').length,
+      paidToday: paidToday.length,
+      revenuePaiseToday: paidToday.reduce((sum, r) => sum + r.amountPaise, 0),
+    });
+  }
+
+  updateRates(garageId: number, updates: Rate[]): DemoResult<Rate[]> {
+    if (!this.garageList.some((g) => g.id === garageId)) return notFound('Garage', garageId);
+    const errors = updates.flatMap((u, i) =>
+      Number.isInteger(u.paisePerHour) && u.paisePerHour >= 100 && u.paisePerHour <= 100_000
+        ? []
+        : [{ field: `rates[${i}].paisePerHour`, message: 'must be between Rs 1 and Rs 1,000' }],
+    );
+    if (new Set(updates.map((u) => u.spaceType)).size !== updates.length) {
+      errors.push({ field: 'rates', message: 'must list each kind of space once' });
+    }
+    if (updates.length === 0) errors.push({ field: 'rates', message: 'must not be empty' });
+    if (errors.length > 0) return fail({ status: 400, title: 'Validation failed', errors });
+    for (const update of updates) {
+      const existing = this.rateList.find(
+        (r) => r.garageId === garageId && r.spaceType === update.spaceType,
+      );
+      if (existing) existing.paisePerHour = update.paisePerHour;
+      else this.rateList.push({ garageId, ...update });
+    }
+    return this.rates(garageId);
+  }
 
   rates(garageId: number): DemoResult<Rate[]> {
     if (!this.garageList.some((g) => g.id === garageId)) return notFound('Garage', garageId);

@@ -2,6 +2,7 @@ import LocalParkingIcon from '@mui/icons-material/LocalParking';
 import { AppBar, Box, Container, Tab, Tabs, Toolbar, Typography } from '@mui/material';
 import { Link, Outlet, useLocation } from 'react-router';
 import { AccountButton } from '../auth/AccountButton';
+import { useGarage } from '../garage/useGarage';
 import { NotificationCenter } from '../notifications/NotificationCenter';
 import { ColorModeButton } from './ColorModeButton';
 import { ConnectionIndicator } from './ConnectionIndicator';
@@ -9,16 +10,19 @@ import { DemoBanner } from './DemoBanner';
 
 const NAV = [
   { path: '/', label: 'Live map' },
+  { path: '/garages', label: 'Garages' },
   { path: '/reservations', label: 'Reservations' },
   { path: '/check-in', label: 'Check in' },
   { path: '/analytics', label: 'Analytics' },
   { path: '/simulator', label: 'Simulator' },
+  { path: '/admin', label: 'Admin' },
   { path: '/about', label: 'About' },
 ] as const;
 
 export function AppLayout() {
   const { pathname } = useLocation();
   const current = NAV.find((n) => n.path === pathname)?.path ?? false;
+  const { garage } = useGarage();
 
   return (
     <Box sx={{ minHeight: '100vh', bgcolor: 'background.default' }}>
@@ -34,7 +38,7 @@ export function AppLayout() {
             ParkPulse
           </Typography>
           <Typography variant="body2" sx={{ opacity: 0.8, display: { xs: 'none', md: 'block' } }}>
-            Central Plaza, Noida
+            {garage && `${garage.name}, ${garage.city}`}
           </Typography>
           <Box sx={{ flexGrow: 1 }} />
           <ConnectionIndicator />

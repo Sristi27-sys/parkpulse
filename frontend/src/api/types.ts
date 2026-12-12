@@ -9,6 +9,19 @@ export interface Garage {
   id: number;
   name: string;
   city: string;
+  address: string;
+  latitude: number;
+  longitude: number;
+}
+
+/** Admin: a garage's day so far (garage local time). */
+export interface GarageStats {
+  garageId: number;
+  bookingsToday: number;
+  activeHolds: number;
+  scheduled: number;
+  paidToday: number;
+  revenuePaiseToday: number;
 }
 
 /** width / height are map units; the floor map scales them to the canvas. */

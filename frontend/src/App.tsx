@@ -27,6 +27,8 @@ const SimulatorPage = lazy(() => import('./pages/SimulatorPage'));
 const AboutPage = lazy(() => import('./pages/AboutPage'));
 const ReceiptPage = lazy(() => import('./pages/ReceiptPage'));
 const CheckInPage = lazy(() => import('./pages/CheckInPage'));
+const GaragesPage = lazy(() => import('./pages/GaragesPage'));
+const AdminPage = lazy(() => import('./pages/AdminPage'));
 
 export default function App() {
   const prefersDark = useMediaQuery('(prefers-color-scheme: dark)');
@@ -83,7 +85,9 @@ function ConnectionGate() {
         <Route index element={<LiveMapPage />} />
         <Route path="reservations" element={<Lazy page={<ReservationsPage />} />} />
         <Route path="analytics" element={<Lazy page={<AnalyticsPage />} />} />
+        <Route path="garages" element={<Lazy page={<GaragesPage />} />} />
         <Route path="simulator" element={<Lazy page={<SimulatorPage />} />} />
+        <Route path="admin" element={<Lazy page={<AdminPage />} />} />
         <Route path="about" element={<Lazy page={<AboutPage />} />} />
         <Route path="receipt/:id" element={<Lazy page={<ReceiptPage />} />} />
         <Route path="check-in" element={<Lazy page={<CheckInPage />} />} />

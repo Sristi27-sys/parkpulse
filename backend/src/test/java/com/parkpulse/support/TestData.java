@@ -15,7 +15,7 @@ public final class TestData {
     }
 
     public static Level level(Long id) {
-        Garage garage = new Garage("Central Plaza", "Noida");
+        Garage garage = new Garage("Central Plaza", "Noida", "Sector 18, Noida", 28.5708, 77.3261);
         ReflectionTestUtils.setField(garage, "id", 1L);
         Level level = new Level(garage, "Level " + id, id.intValue(), 1000, 640);
         ReflectionTestUtils.setField(level, "id", id);

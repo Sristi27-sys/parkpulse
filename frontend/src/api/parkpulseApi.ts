@@ -16,12 +16,14 @@ import type {
   BookingSlot,
   CreateReservation,
   Garage,
+  GarageStats,
   GarageSummary,
   HourlyOccupancy,
   Level,
   LoginRequest,
   PaymentMethod,
   Quote,
+  Rate,
   Receipt,
   RegisterRequest,
   Reservation,
@@ -66,7 +68,7 @@ const baseQuery: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryError> =
 export const parkpulseApi = createApi({
   reducerPath: 'api',
   baseQuery,
-  tagTypes: ['Notifications', 'Reservations', 'Simulator', 'Spaces', 'Summary'],
+  tagTypes: ['Notifications', 'Rates', 'Reservations', 'Simulator', 'Spaces', 'Summary'],
   endpoints: (build) => ({
     register: build.mutation<AuthResponse, RegisterRequest>({
       query: (body) => ({ url: '/api/auth/register', method: 'POST', body }),
@@ -89,6 +91,23 @@ export const parkpulseApi = createApi({
       invalidatesTags: ['Notifications'],
     }),
     getGarages: build.query<Garage[], void>({ query: () => '/api/garages' }),
+    getRates: build.query<Rate[], number>({
+      query: (garageId) => `/api/garages/${garageId}/rates`,
+      providesTags: ['Rates'],
+    }),
+    /** Admin only. Refreshed by polling and whenever a booking changes. */
+    getAdminStats: build.query<GarageStats, number>({
+      query: (garageId) => `/api/admin/garages/${garageId}/stats`,
+      providesTags: ['Reservations'],
+    }),
+    updateRates: build.mutation<Rate[], { garageId: number; rates: Rate[] }>({
+      query: ({ garageId, rates }) => ({
+        url: `/api/admin/garages/${garageId}/rates`,
+        method: 'PUT',
+        body: rates,
+      }),
+      invalidatesTags: ['Rates'],
+    }),
     getLevels: build.query<Level[], number>({
       query: (garageId) => `/api/garages/${garageId}/levels`,
     }),
@@ -136,6 +155,7 @@ export const parkpulseApi = createApi({
     }),
     getQuote: build.query<Quote, { spaceId: number; minutes: number }>({
       query: (params) => ({ url: '/api/reservations/quote', params }),
+      providesTags: ['Rates'],
     }),
     /** Simulated checkout: always succeeds, no payment details are sent. */
     pay: build.mutation<Reservation, { id: number; method: PaymentMethod }>({
@@ -172,6 +192,9 @@ export const {
   useGetNotificationsQuery,
   useMarkNotificationsReadMutation,
   useGetGaragesQuery,
+  useGetRatesQuery,
+  useGetAdminStatsQuery,
+  useUpdateRatesMutation,
   useGetLevelsQuery,
   useGetSpacesQuery,
   useGetSummaryQuery,

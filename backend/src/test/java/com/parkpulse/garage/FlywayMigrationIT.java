@@ -55,17 +55,21 @@ class FlywayMigrationIT extends PostgresIntegrationTest {
     }
 
     @Test
-    void seedHasOneGarageWithTwoLevelsOfSixtySpaces() {
-        assertThat(count("select count(*) from garage")).isEqualTo(1);
-        assertThat(jdbc.queryForObject("select city from garage", String.class)).isEqualTo("Noida");
+    void seedHasThreeGaragesWithFiveLevelsOfSixtySpaces() {
+        assertThat(jdbc.queryForList("select city from garage order by id", String.class))
+                .containsExactly("Noida", "Gurugram", "New Delhi");
         assertThat(jdbc.queryForList("select count(*) from space group by level_id", Long.class))
-                .containsExactly(60L, 60L);
+                .containsExactly(60L, 60L, 60L, 60L, 60L);
+        assertThat(count("select count(*) from garage where latitude between 28 and 29 "
+                + "and longitude between 76.5 and 77.5")).isEqualTo(3);
+        assertThat(count("select count(*) from parking_rate")).isEqualTo(9);
     }
 
     @Test
     void seedHasEvAndAccessibleSpacesOnEveryLevel() {
-        assertThat(count("select count(*) from space where type = 'EV'")).isEqualTo(6);
-        assertThat(count("select count(*) from space where type = 'ACCESSIBLE'")).isEqualTo(4);
+        // 3 per level, but Cyber Hub has 5
+        assertThat(count("select count(*) from space where type = 'EV'")).isEqualTo(17);
+        assertThat(count("select count(*) from space where type = 'ACCESSIBLE'")).isEqualTo(10);
     }
 
     @Test

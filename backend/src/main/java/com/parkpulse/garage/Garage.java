@@ -21,12 +21,36 @@ public class Garage {
     @Column(nullable = false, length = 100)
     private String city;
 
+    @Column(nullable = false)
+    private double latitude;
+
+    @Column(nullable = false)
+    private double longitude;
+
+    @Column(nullable = false, length = 200)
+    private String address;
+
     protected Garage() {
     }
 
-    public Garage(String name, String city) {
+    public Garage(String name, String city, String address, double latitude, double longitude) {
         this.name = name;
         this.city = city;
+        this.address = address;
+        this.latitude = latitude;
+        this.longitude = longitude;
+    }
+
+    public double getLatitude() {
+        return latitude;
+    }
+
+    public double getLongitude() {
+        return longitude;
+    }
+
+    public String getAddress() {
+        return address;
     }
 
     public Long getId() {

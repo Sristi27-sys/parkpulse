@@ -10,9 +10,11 @@ public final class GarageDtos {
     private GarageDtos() {
     }
 
-    public record GarageResponse(Long id, String name, String city) {
+    public record GarageResponse(Long id, String name, String city, String address, double latitude,
+            double longitude) {
         static GarageResponse from(Garage g) {
-            return new GarageResponse(g.getId(), g.getName(), g.getCity());
+            return new GarageResponse(g.getId(), g.getName(), g.getCity(), g.getAddress(), g.getLatitude(),
+                    g.getLongitude());
         }
     }
 

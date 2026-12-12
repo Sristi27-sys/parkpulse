@@ -24,7 +24,8 @@ import {
 import { useGetHourlyQuery } from '../api/parkpulseApi';
 import { messageOf } from '../api/problem';
 import type { HourlyOccupancy } from '../api/types';
-import { GARAGE_ID } from '../config';
+import { GaragePicker } from '../garage/GaragePicker';
+import { useGarage } from '../garage/useGarage';
 import { garageDate, shiftDate } from '../demo/time';
 import { hourLabel } from '../format';
 
@@ -35,7 +36,8 @@ export default function AnalyticsPage() {
   const today = garageDate(new Date());
   // Yesterday by default: a complete day (today is still in progress).
   const [date, setDate] = useState(() => shiftDate(today, -1));
-  const { data, isFetching, error } = useGetHourlyQuery({ garageId: GARAGE_ID, date });
+  const { garageId } = useGarage();
+  const { data, isFetching, error } = useGetHourlyQuery({ garageId, date });
   const rows = useMemo(() => (data ? toRows(data) : []), [data]);
   const peak = data?.overall.peak;
 
@@ -56,14 +58,17 @@ export default function AnalyticsPage() {
             Share of spaces with a car in them, averaged over each hour (Asia/Kolkata time).
           </Typography>
         </Box>
-        <TextField
-          type="date"
-          label="Day"
-          size="small"
-          value={date}
-          onChange={(e) => e.target.value && setDate(e.target.value)}
-          slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: today } }}
-        />
+        <Stack direction="row" spacing={1.5} sx={{ flexWrap: 'wrap', rowGap: 1.5 }}>
+          <GaragePicker />
+          <TextField
+            type="date"
+            label="Day"
+            size="small"
+            value={date}
+            onChange={(e) => e.target.value && setDate(e.target.value)}
+            slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: today } }}
+          />
+        </Stack>
       </Box>
 
       {error && <Alert severity="error">{messageOf(error)}</Alert>}

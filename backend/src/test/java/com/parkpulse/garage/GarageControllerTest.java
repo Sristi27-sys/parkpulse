@@ -39,7 +39,7 @@ class GarageControllerTest {
 
     @Test
     void listsGarages() throws Exception {
-        when(service.listGarages()).thenReturn(List.of(new GarageResponse(1L, "Central Plaza", "Noida")));
+        when(service.listGarages()).thenReturn(List.of(new GarageResponse(1L, "Central Plaza", "Noida", "Sector 18, Noida", 28.5708, 77.3261)));
 
         mvc.perform(get("/api/garages"))
                 .andExpect(status().isOk())

@@ -19,9 +19,9 @@ function data<T>(result: DemoResult<T>): T {
 const freeSpaceId = (b: DemoBackend) => data(b.spacesOn(1)).find((s) => s.status === 'FREE')!.id;
 
 describe('DemoBackend', () => {
-  it('serves the seed: one garage, two levels of 60 spaces', () => {
+  it('serves the seed: Central Plaza has two levels of 60 spaces', () => {
     const b = backend();
-    expect(data(b.garages())).toHaveLength(1);
+    expect(data(b.garages())).toHaveLength(3);
     expect(data(b.levels(1))).toHaveLength(2);
     expect(data(b.spacesOn(1))).toHaveLength(60);
     expect(data(b.summary(1)).totals.total).toBe(120);

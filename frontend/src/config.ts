@@ -12,7 +12,6 @@ export const API_URL: string = trimSlash(
 export const WS_URL: string =
   import.meta.env.VITE_WS_URL || (API_URL ? `${API_URL.replace(/^http/, 'ws')}/ws` : '');
 
-export const GARAGE_ID = 1;
 export const HEALTH_TIMEOUT_MS = 3_000;
 export const DEMO_RETRY_MS = 20_000;
 export const GARAGE_TIME_ZONE = 'Asia/Kolkata';
