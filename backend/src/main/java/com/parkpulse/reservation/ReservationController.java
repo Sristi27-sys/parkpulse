@@ -1,0 +1,60 @@
+package com.parkpulse.reservation;
+
+import com.parkpulse.reservation.ReservationDtos.CreateReservationRequest;
+import com.parkpulse.reservation.ReservationDtos.ReservationResponse;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import java.net.URI;
+import java.util.List;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/reservations")
+@Tag(name = "Reservations", description = "Hold a free space for 15-120 minutes")
+public class ReservationController {
+
+    private final ReservationService reservationService;
+
+    public ReservationController(ReservationService reservationService) {
+        this.reservationService = reservationService;
+    }
+
+    @PostMapping
+    @Operation(summary = "Reserve a FREE space")
+    @ApiResponse(responseCode = "201", description = "Reserved")
+    @ApiResponse(responseCode = "400", description = "Invalid body; `errors` lists each field")
+    @ApiResponse(responseCode = "404", description = "Unknown space")
+    @ApiResponse(responseCode = "409", description = "The space is not free, or someone reserved it first")
+    public ResponseEntity<ReservationResponse> reserve(@Valid @RequestBody CreateReservationRequest request) {
+        ReservationResponse created = reservationService.reserve(request);
+        return ResponseEntity.created(URI.create("/api/reservations/" + created.id())).body(created);
+    }
+
+    @GetMapping
+    @Operation(summary = "Reservations for a number plate, newest first")
+    public List<ReservationResponse> byPlate(
+            @RequestParam @NotBlank @Pattern(regexp = ReservationDtos.PLATE_PATTERN) String plate) {
+        return reservationService.findByPlate(plate);
+    }
+
+    @DeleteMapping("/{id}")
+    @Operation(summary = "Cancel an ACTIVE reservation and free its space")
+    @ApiResponse(responseCode = "204", description = "Cancelled")
+    @ApiResponse(responseCode = "409", description = "Already expired, cancelled or fulfilled")
+    public ResponseEntity<Void> cancel(@PathVariable Long id) {
+        reservationService.cancel(id);
+        return ResponseEntity.noContent().build();
+    }
+}

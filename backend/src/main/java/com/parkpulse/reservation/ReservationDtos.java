@@ -1,0 +1,54 @@
+package com.parkpulse.reservation;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import java.time.Instant;
+import java.util.Locale;
+
+public final class ReservationDtos {
+
+    private ReservationDtos() {
+    }
+
+    public record CreateReservationRequest(
+            @NotNull Long spaceId,
+            @NotBlank @Size(max = 80) String driverName,
+            @NotBlank
+            @Pattern(regexp = PLATE_PATTERN, message = "must be 4-16 letters, digits, spaces or hyphens")
+            @Schema(example = "UP16 AB 1234")
+            String plate,
+            @NotNull @Min(15) @Max(120) @Schema(description = "How long to hold the space", example = "30")
+            Integer minutes) {
+    }
+
+    @Schema(description = "A reservation; expiresAt drives the countdown in the UI")
+    public record ReservationResponse(
+            Long id,
+            Long spaceId,
+            String spaceCode,
+            Long levelId,
+            String driverName,
+            String plate,
+            Instant startsAt,
+            Instant expiresAt,
+            ReservationStatus status) {
+
+        static ReservationResponse from(Reservation r) {
+            return new ReservationResponse(r.getId(), r.getSpace().getId(), r.getSpace().getCode(),
+                    r.getSpace().getLevelId(), r.getDriverName(), r.getPlate(), r.getStartsAt(),
+                    r.getExpiresAt(), r.getStatus());
+        }
+    }
+
+    static final String PLATE_PATTERN = "^[A-Za-z0-9 -]{4,16}$";
+
+    /** "up16 ab-1234" and "UP16AB1234" are the same car: upper-case, no spaces or hyphens. */
+    static String normalisePlate(String plate) {
+        return plate.replaceAll("[\\s-]", "").toUpperCase(Locale.ROOT);
+    }
+}
