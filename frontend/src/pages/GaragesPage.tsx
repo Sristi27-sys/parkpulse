@@ -44,7 +44,8 @@ export default function GaragesPage() {
         </Typography>
       </Box>
       <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '3fr 2fr' } }}>
-        <Card>
+        {/* Only as tall as the map: the garage list beside it can be taller. */}
+        <Card sx={{ alignSelf: 'start' }}>
           <Suspense fallback={<Skeleton variant="rectangular" height={440} />}>
             <GarageMap garages={garages} selectedId={garageId} onOpen={open} />
           </Suspense>
