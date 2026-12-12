@@ -4,6 +4,12 @@ import { arrivalProbability, targetOccupancy } from './weighting';
 /** Share of arrivals that are a reserved car turning up, while any reservation is active (as on the server). */
 export const RESERVED_ARRIVAL_SHARE = 0.25;
 
+/**
+ * A driver who has just reserved still has to drive here, so their car cannot arrive for the first
+ * 5 minutes (as on the server). Without this, a new reservation flips to OCCUPIED within a second.
+ */
+export const RESERVED_CAR_MIN_DRIVE_MS = 5 * 60_000;
+
 export type SimulatorAction =
   | { kind: 'arrive'; spaceId: number }
   | { kind: 'fulfil'; reservationId: number }

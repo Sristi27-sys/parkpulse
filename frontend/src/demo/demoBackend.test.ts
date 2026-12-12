@@ -108,6 +108,27 @@ describe('DemoBackend', () => {
     else expect(reservation?.status).toBe('FULFILLED');
   });
 
+  it('keeps a new reservation RESERVED: its car only arrives after the 5-minute drive', () => {
+    let now = START;
+    const b = backend(() => now);
+    const spaceId = freeSpaceId(b);
+    const { id } = data(
+      b.reserve({ spaceId, driverName: 'Asha', plate: 'UP16AB1234', minutes: 30 }),
+    );
+    const statusOf = () => ({
+      reservation: data(b.reservationsFor('UP16AB1234')).find((r) => r.id === id)?.status,
+      space: data(b.spacesOn(1)).find((s) => s.id === spaceId)?.status,
+      reservedCount: data(b.summary(1)).totals.reserved,
+    });
+
+    for (let i = 0; i < 400; i++) b.step(); // a busy rush hour, all within the first minutes
+    expect(statusOf()).toEqual({ reservation: 'ACTIVE', space: 'RESERVED', reservedCount: 1 });
+
+    now = new Date(START.getTime() + 6 * 60_000);
+    for (let i = 0; i < 400 && statusOf().reservation === 'ACTIVE'; i++) b.step();
+    expect(statusOf()).toMatchObject({ reservation: 'FULFILLED', space: 'OCCUPIED' });
+  });
+
   it('runs the configured number of events per second', () => {
     const b = backend();
     data(b.updateSimulator({ enabled: true, eventsPerSecond: 4 }));

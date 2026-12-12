@@ -14,7 +14,7 @@ import type {
 } from '../api/types';
 import { validateReservation } from '../reservations/validation';
 import { demoHourly } from './demoAnalytics';
-import { nextAction, type Random } from './demoSimulator';
+import { nextAction, RESERVED_CAR_MIN_DRIVE_MS, type Random } from './demoSimulator';
 import seedJson from './seed.json';
 import { garageHour } from './time';
 
@@ -211,8 +211,12 @@ export class DemoBackend {
   }
 
   step(now: Date = this.now()): void {
-    const active = this.reservations.filter((r) => r.status === 'ACTIVE');
-    const action = nextAction([...this.spaces.values()], active, garageHour(now), this.random);
+    // Only reservations old enough for the driver to have got here can be fulfilled.
+    const arrivedBy = now.getTime() - RESERVED_CAR_MIN_DRIVE_MS;
+    const due = this.reservations.filter(
+      (r) => r.status === 'ACTIVE' && Date.parse(r.startsAt) <= arrivedBy,
+    );
+    const action = nextAction([...this.spaces.values()], due, garageHour(now), this.random);
     switch (action.kind) {
       case 'arrive':
       case 'leave': {
