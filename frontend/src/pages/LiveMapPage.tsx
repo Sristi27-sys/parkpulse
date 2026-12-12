@@ -24,11 +24,14 @@ import { ReserveDialog } from '../reservations/ReserveDialog';
 export default function LiveMapPage() {
   const navigate = useNavigate();
   const { data: levels, isError: levelsFailed } = useGetLevelsQuery(GARAGE_ID);
-  const { data: summary } = useGetSummaryQuery(GARAGE_ID);
+  // Live events only patch the level on screen. Refetch when a level (or this page) is shown again,
+  // otherwise a cached level would show spaces as they were when you last looked.
+  const { data: summary } = useGetSummaryQuery(GARAGE_ID, { refetchOnMountOrArgChange: true });
   const [levelIndex, setLevelIndex] = useState(0);
   const level = levels?.[Math.min(levelIndex, levels.length - 1)];
   const { data: spaces, isError: spacesFailed } = useGetSpacesQuery(level?.id ?? 0, {
     skip: !level,
+    refetchOnMountOrArgChange: true,
   });
   const [selected, setSelected] = useState<Space | null>(null);
   const [reserved, setReserved] = useState<Reservation | null>(null);

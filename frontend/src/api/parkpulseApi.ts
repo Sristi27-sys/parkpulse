@@ -38,19 +38,25 @@ const baseQuery: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryError> =
 export const parkpulseApi = createApi({
   reducerPath: 'api',
   baseQuery,
-  tagTypes: ['Reservations', 'Simulator'],
+  tagTypes: ['Reservations', 'Simulator', 'Spaces', 'Summary'],
   endpoints: (build) => ({
     getGarages: build.query<Garage[], void>({ query: () => '/api/garages' }),
     getLevels: build.query<Level[], number>({
       query: (garageId) => `/api/garages/${garageId}/levels`,
     }),
-    /** Kept current by useLiveSpaces, which patches this cache entry from STOMP events. */
+    /**
+     * Kept current by useLiveSpaces, which patches this cache entry from STOMP events while the
+     * level is on screen. Tagged so a WebSocket (re)connect can refetch it: events sent while the
+     * socket was down are not replayed.
+     */
     getSpaces: build.query<Space[], number>({
       query: (levelId) => `/api/levels/${levelId}/spaces`,
+      providesTags: ['Spaces'],
     }),
     /** Kept current by useLiveSummary. */
     getSummary: build.query<GarageSummary, number>({
       query: (garageId) => `/api/garages/${garageId}/summary`,
+      providesTags: ['Summary'],
     }),
     getHourly: build.query<HourlyOccupancy, { garageId: number; date: string }>({
       query: ({ garageId, date }) => ({

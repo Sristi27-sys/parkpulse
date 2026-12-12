@@ -49,7 +49,11 @@ export function useConnectionManager(): void {
       demoBackend.start();
       return () => demoBackend.stop();
     }
-    connectLive(WS_URL, (status) => dispatch(socketChanged(status)));
+    connectLive(WS_URL, (status) => {
+      dispatch(socketChanged(status));
+      // STOMP does not replay events missed while (re)connecting: refetch what the map shows.
+      if (status === 'connected') dispatch(parkpulseApi.util.invalidateTags(['Spaces', 'Summary']));
+    });
     return () => disconnectLive();
   }, [mode, dispatch]);
 }
