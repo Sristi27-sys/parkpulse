@@ -2,21 +2,27 @@ import AddIcon from '@mui/icons-material/Add';
 import CenterFocusStrongIcon from '@mui/icons-material/CenterFocusStrong';
 import RemoveIcon from '@mui/icons-material/Remove';
 import { Box, IconButton, Paper, Tooltip, Typography, useTheme } from '@mui/material';
+import Konva from 'konva';
 import type { KonvaEventObject } from 'konva/lib/Node';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Layer, Line, Rect, Stage, Text } from 'react-konva';
+import { Circle, Layer, Line, Rect, Stage, Text } from 'react-konva';
 import type { Level, Space } from '../api/types';
 import { since } from '../format';
 import { chargerLabel, chargerStatus } from '../ev/charging';
 import { useNow } from '../hooks/useNow';
 import { statusColors, statusLabels } from '../theme';
 import { computeLanes } from './lanes';
+import type { Route } from './route';
 import { SpaceShape } from './SpaceShape';
 
 interface FloorMapProps {
   level: Level;
   spaces: Space[];
   onSelectSpace: (space: Space) => void;
+  /** Drawn on top: the way from the entrance to a space. */
+  route?: Route | null;
+  /** False: spaces ignore hover and clicks (the map is only for looking, as in the route dialog). */
+  interactive?: boolean;
 }
 
 /** Where a space sits on screen, in pixels inside the map container. */
@@ -32,7 +38,13 @@ const COMPACT_WIDTH = 600;
 const MAX_ZOOM = 4;
 
 /** The level drawn to scale: lanes, then every space coloured by status. Wheel/pinch to zoom, drag to pan. */
-export function FloorMap({ level, spaces, onSelectSpace }: FloorMapProps) {
+export function FloorMap({
+  level,
+  spaces,
+  onSelectSpace,
+  route = null,
+  interactive = true,
+}: FloorMapProps) {
   const theme = useTheme();
   const containerRef = useRef<HTMLDivElement>(null);
   const width = useContainerWidth(containerRef);
@@ -124,7 +136,7 @@ export function FloorMap({ level, spaces, onSelectSpace }: FloorMapProps) {
               <Lane key={`${lane.x}-${lane.y}`} lane={lane} dark={dark} />
             ))}
           </Layer>
-          <Layer>
+          <Layer listening={interactive}>
             {spaces.map((space) => (
               <SpaceShape
                 key={space.id}
@@ -136,6 +148,14 @@ export function FloorMap({ level, spaces, onSelectSpace }: FloorMapProps) {
               />
             ))}
           </Layer>
+          {route && (
+            <RouteLayer
+              route={route}
+              target={spaces.find((s) => s.id === route.spaceId)}
+              color={theme.palette.primary.main}
+              surface={dark ? '#232b33' : '#ffffff'}
+            />
+          )}
         </Stage>
       )}
 
@@ -172,10 +192,74 @@ export function FloorMap({ level, spaces, onSelectSpace }: FloorMapProps) {
       )}
       {compact && (
         <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
-          Drag to pan · use + / − to zoom · tap a green space to reserve, a taken one for an alert
+          Drag to pan · use + / − to zoom
+          {interactive && ' · tap a green space to reserve, a taken one for an alert'}
         </Typography>
       )}
     </Box>
+  );
+}
+
+/**
+ * The route: a ring around the space, then a dashed line from the entrance that marches towards it
+ * (still for people who prefer reduced motion), with a dot where the drive starts.
+ */
+function RouteLayer({
+  route,
+  target,
+  color,
+  surface,
+}: {
+  route: Route;
+  target: Space | undefined;
+  color: string;
+  surface: string;
+}) {
+  const lineRef = useRef<Konva.Line>(null);
+  useEffect(() => {
+    const line = lineRef.current;
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (!line || reduce) return undefined;
+    const animation = new Konva.Animation((frame) => {
+      line.dashOffset(-((frame?.time ?? 0) / 25) % 26);
+    }, line.getLayer());
+    animation.start();
+    return () => {
+      animation.stop();
+    };
+  }, [route]);
+  const [startX = 0, startY = 0] = route.points;
+  return (
+    <Layer listening={false}>
+      {target && (
+        <Rect
+          x={target.x - 5}
+          y={target.y - 5}
+          width={target.w + 10}
+          height={target.h + 10}
+          cornerRadius={8}
+          stroke={color}
+          strokeWidth={4}
+        />
+      )}
+      <Line
+        points={route.points}
+        stroke={surface}
+        strokeWidth={10}
+        lineCap="round"
+        lineJoin="round"
+      />
+      <Line
+        ref={lineRef}
+        points={route.points}
+        stroke={color}
+        strokeWidth={6}
+        lineCap="round"
+        lineJoin="round"
+        dash={[14, 12]}
+      />
+      <Circle x={startX} y={startY} radius={10} fill={color} stroke={surface} strokeWidth={3} />
+    </Layer>
   );
 }
 

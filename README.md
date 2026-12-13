@@ -52,6 +52,9 @@ simulated: no money moves. Played at 1.2× speed.*
   booking refunds it.
 - **QR passes and check-in:** every booking has a pass with a QR code. Scan it with the phone
   camera on the Check in page (or type its 8-character code) when the car arrives.
+- **Route to your space:** each booking (and the check-in screen) shows the way from the entrance
+  to the space on the floor map, as an animated path with turn-by-turn directions and the distance.
+  The aisles are worked out from the layout itself, so any level gets a route.
 - **Alerts:** signed-in drivers hear when their hold starts, ends in 2 minutes, expires or moves,
   pushed over STOMP to their own queue and kept in an inbox. Anyone can watch a taken space and get
   an alert when it frees up. Alerts show as toasts and, if allowed, as browser notifications.

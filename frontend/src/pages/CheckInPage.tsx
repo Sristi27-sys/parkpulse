@@ -19,6 +19,7 @@ import { codeFromScan, formatCode } from '../checkin/checkInUrl';
 import { QrScanner } from '../checkin/QrScanner';
 import { canScan } from '../checkin/scanSupport';
 import { slotLabel } from '../format';
+import { RouteDialog } from '../map/RouteDialog';
 
 /**
  * What the entrance kiosk (or the driver's phone, from the QR link) shows: find the reservation by
@@ -87,6 +88,7 @@ export default function CheckInPage() {
 function PassCheckIn({ code }: { code: string }) {
   const { data: r, error, isFetching } = useGetByCheckInCodeQuery(code);
   const [checkIn, result] = useCheckInMutation();
+  const [routing, setRouting] = useState(false);
 
   if (isFetching && !r) return <CircularProgress size={28} />;
   if (error) return <Alert severity="error">{messageOf(error)}</Alert>;
@@ -109,10 +111,20 @@ function PassCheckIn({ code }: { code: string }) {
             {r.driverName} · {r.plate} · {slotLabel(r.startsAt, r.expiresAt)}
           </Typography>
           {done ? (
-            <Alert severity="success">
-              Checked in. Welcome! Park in {done.spaceCode}
-              {done.movedFromCode && ` (moved from ${done.movedFromCode})`}.
-            </Alert>
+            <>
+              <Alert
+                severity="success"
+                action={
+                  <Button color="inherit" size="small" onClick={() => setRouting(true)}>
+                    Show the way
+                  </Button>
+                }
+              >
+                Checked in. Welcome! Park in {done.spaceCode}
+                {done.movedFromCode && ` (moved from ${done.movedFromCode})`}.
+              </Alert>
+              <RouteDialog target={routing ? done : null} onClose={() => setRouting(false)} />
+            </>
           ) : (
             <>
               {result.error && <Alert severity="error">{messageOf(result.error)}</Alert>}
