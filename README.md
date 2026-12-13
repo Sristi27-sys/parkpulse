@@ -156,12 +156,14 @@ flowchart LR
 
 | Area | Technology |
 |---|---|
-| Frontend | React 19, TypeScript (strict), Vite 8, Redux Toolkit + RTK Query, Material UI 9, react-konva, Recharts, Leaflet (react-leaflet), React Router (hash routing), PWA service worker |
-| Real-time | STOMP over native WebSocket (`@stomp/stompjs`), heartbeats, reconnect with exponential backoff |
-| Backend | Java 21, Spring Boot 3.5 (Web, WebSocket, Data JPA, Validation, Actuator, Security + OAuth2 resource server for JWT), springdoc-openapi |
-| Data | PostgreSQL 16, Flyway, optimistic locking with `@Version` |
+| Frontend | React 19, TypeScript (strict), Vite 8, Redux Toolkit + RTK Query, Material UI 9, react-konva, Recharts, Leaflet (react-leaflet), React Router (hash routing) |
+| Real-time | STOMP over native WebSocket (`@stomp/stompjs`), heartbeats, reconnect with exponential backoff; Web Push (VAPID, RFC 8291) for alerts with the app closed |
+| In the browser | Tesseract.js number-plate scan (self-hosted), QR passes read with the `BarcodeDetector` API, an installable PWA with a service worker |
+| Backend | Java 21, Spring Boot 3.5 (Web, WebSocket, Data JPA, Validation, Actuator, Security + OAuth2 resource server for JWT, Mail), springdoc-openapi |
+| Data | PostgreSQL 16, Flyway, optimistic locking with `@Version`, an exclusion constraint (`btree_gist`) for bookings ahead, an advisory lock so one API copy runs the scheduled jobs |
 | Messaging | Spring Kafka behind a `SpaceEventPublisher` interface (profile `kafka`) |
-| Testing | JUnit 5, Mockito, Testcontainers, Vitest, Testing Library, Playwright |
+| Observability | Micrometer with Prometheus metrics, OpenTelemetry traces (OTLP export) |
+| Testing | JUnit 5, Mockito, Testcontainers, Vitest, Testing Library, Playwright, axe-core, Lighthouse CI, k6 |
 | Delivery | Docker (multi-stage, non-root), GitHub Actions, GitHub Pages, Render, Neon |
 
 ## How it works
