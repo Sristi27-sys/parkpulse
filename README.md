@@ -271,10 +271,12 @@ STOMP endpoint `/ws` (native WebSocket): `/topic/levels/{levelId}/spaces` and `/
 
 ## Testing
 
+389 automated tests in all, run in CI before every deploy:
+
 ```bash
-cd backend && ./mvnw verify     # 215 tests: unit + @WebMvcTest, then integration tests on PostgreSQL
+cd backend && ./mvnw verify     # 215 tests: 133 unit + @WebMvcTest, then 82 integration tests on PostgreSQL
 cd frontend && npm test          # 151 tests (Vitest + Testing Library)
-cd frontend && npm run test:e2e  # Playwright + axe in Chromium, against a demo-mode build (first: npx playwright install chromium)
+cd frontend && npm run test:e2e  # 23 tests: Playwright + axe in Chromium, against a demo-mode build (first: npx playwright install chromium)
 cd frontend && npx @lhci/cli@0.17.0 autorun  # Lighthouse budgets on that build (dist-e2e); see lighthouserc.json
 ```
 
