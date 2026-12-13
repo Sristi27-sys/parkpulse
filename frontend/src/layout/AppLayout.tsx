@@ -38,7 +38,7 @@ export function AppLayout() {
           >
             ParkPulse
           </Typography>
-          <Typography variant="body2" sx={{ opacity: 0.8, display: { xs: 'none', md: 'block' } }}>
+          <Typography variant="body2" sx={{ opacity: 0.9, display: { xs: 'none', md: 'block' } }}>
             {garage && `${garage.name}, ${garage.city}`}
           </Typography>
           <Box sx={{ flexGrow: 1 }} />
@@ -54,7 +54,8 @@ export function AppLayout() {
           allowScrollButtonsMobile
           textColor="inherit"
           slotProps={{ indicator: { sx: { bgcolor: 'common.white', height: 3 } } }}
-          sx={{ px: { xs: 0, sm: 1 } }}
+          // MUI dims unselected tabs to 60%, which is under 4.5:1 on the blue bar; 90% passes.
+          sx={{ px: { xs: 0, sm: 1 }, '& .MuiTab-root:not(.Mui-selected)': { opacity: 0.9 } }}
           aria-label="Pages"
         >
           {NAV.map((n) => (

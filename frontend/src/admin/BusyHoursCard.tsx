@@ -113,6 +113,7 @@ export function BusyHoursCard({ garageId }: { garageId: number }) {
                           title={`${day} ${hourLabel(hour)}–${hourLabel((hour + 1) % 24)}: ${percent === null ? 'no data' : `${Math.round(percent)}% full`}`}
                         >
                           <Box
+                            role="img"
                             data-testid={`busy-${d + 1}-${hour}`}
                             sx={{
                               height: 22,

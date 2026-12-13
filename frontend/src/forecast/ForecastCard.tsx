@@ -52,7 +52,7 @@ export function ForecastCard({ garageId }: { garageId: number }) {
                 ? ' No history yet, so this assumes things stay as they are.'
                 : ` From the last ${data.basedOnDays} days at this garage, adjusted for today.`}
             </Typography>
-            <Box sx={{ height: 260, mt: 1 }} aria-label="Expected occupancy chart">
+            <Box sx={{ height: 260, mt: 1 }} role="figure" aria-label="Expected occupancy chart">
               <ResponsiveContainer width="100%" height="100%">
                 <ComposedChart data={rows} margin={{ top: 8, right: 16, bottom: 0, left: -8 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke={theme.palette.divider} />

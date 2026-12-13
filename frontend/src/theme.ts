@@ -18,6 +18,10 @@ export function makeTheme(mode: PaletteMode) {
     palette: {
       mode,
       primary: { main: mode === 'light' ? '#1565c0' : '#64b5f6' },
+      // MUI's light info blue (#0288d1) gives white text 3.85:1; this one gives 4.86:1 (WCAG AA).
+      ...(mode === 'light' && { info: { main: '#0277bd' } }),
+      // Filled chips, alerts and buttons pick black text wherever white would be under 4.5:1.
+      contrastThreshold: 4.5,
       background:
         mode === 'light'
           ? { default: '#f5f7fa', paper: '#ffffff' }

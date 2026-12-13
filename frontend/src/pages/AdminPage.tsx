@@ -5,13 +5,14 @@ import {
   Card,
   CardContent,
   InputAdornment,
+  Link,
   Skeleton,
   Stack,
   TextField,
   Typography,
 } from '@mui/material';
 import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router';
+import { Link as RouterLink } from 'react-router';
 import {
   useGetAdminStatsQuery,
   useGetRatesQuery,
@@ -83,7 +84,11 @@ export default function AdminPage() {
           <PassPriceForm key={`pass-${garageId}`} garageId={garageId} />
           <ActivityCard />
           <Typography variant="body2" color="text.secondary">
-            The sensor simulator has its own page: <Link to="/simulator">Simulator</Link>.
+            The sensor simulator has its own page:{' '}
+            <Link component={RouterLink} to="/simulator">
+              Simulator
+            </Link>
+            .
           </Typography>
         </>
       )}

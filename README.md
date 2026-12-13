@@ -97,6 +97,10 @@ simulated: no money moves. Played at 1.2× speed.*
   simulator, chosen with a PostgreSQL advisory lock, and another takes over if it stops. A k6 load
   test in CI runs two copies on one database, and 20 drivers racing for one space across them get
   exactly one booking. See [docs/scaling.md](docs/scaling.md).
+- **Accessibility and speed checked in CI:** axe-core scans every page and the space dialog in
+  light and dark mode for WCAG 2.1 A/AA problems, and Lighthouse holds the build to performance,
+  accessibility and Core Web Vitals budgets (LCP under 2.5 s, CLS under 0.1, JavaScript under
+  600 KB) before each deploy.
 - **Installable (PWA):** a web app manifest and service worker; the app opens offline in demo mode.
 - **Always-on demo:** if the API is asleep, the app runs the same logic in the browser and retries
   every 20 seconds.
@@ -270,7 +274,8 @@ STOMP endpoint `/ws` (native WebSocket): `/topic/levels/{levelId}/spaces` and `/
 ```bash
 cd backend && ./mvnw verify     # 215 tests: unit + @WebMvcTest, then integration tests on PostgreSQL
 cd frontend && npm test          # 151 tests (Vitest + Testing Library)
-cd frontend && npm run test:e2e  # Playwright in Chromium, against a demo-mode build (first: npx playwright install chromium)
+cd frontend && npm run test:e2e  # Playwright + axe in Chromium, against a demo-mode build (first: npx playwright install chromium)
+cd frontend && npx @lhci/cli@0.17.0 autorun  # Lighthouse budgets on that build (dist-e2e); see lighthouserc.json
 ```
 
 - **Backend unit tests:** reservation rules, simulator weighting and rate, the analytics
@@ -299,12 +304,19 @@ cd frontend && npm run test:e2e  # Playwright in Chromium, against a demo-mode b
 - **End to end (Playwright, in CI before every deploy):** reserve, pay and check in with the pass;
   switch garage and see its chargers; the forecast; watching a space; the manifest and service
   worker.
+- **Accessibility (axe-core, in the Playwright run):** eight pages and the space dialog, in light
+  and dark mode, with no WCAG 2.1 A/AA violations. Automated checks find about half of real
+  problems; keyboard and screen-reader use were checked by hand only during development.
+- **Speed (Lighthouse CI, after the Playwright run):** the live map and analytics pages, desktop
+  preset, median of 3 runs. Locally they score 0.99 for performance and 1.0 for accessibility,
+  with LCP about 0.8–0.9 s; CI fails under 0.85 performance or 0.95 accessibility, or over the
+  LCP, CLS, blocking-time or JavaScript budgets.
 
 ## Deployment
 
 | Part | How |
 |---|---|
-| Frontend → GitHub Pages | `.github/workflows/frontend.yml` lints, tests, builds and runs the Playwright tests on every push, and deploys `frontend/dist` from `main` once both pass. Repository variables `VITE_API_URL` and `VITE_WS_URL` point it at the API. |
+| Frontend → GitHub Pages | `.github/workflows/frontend.yml` lints, tests, builds and runs the Playwright, axe and Lighthouse checks on every push, and deploys `frontend/dist` from `main` once both pass. Repository variables `VITE_API_URL` and `VITE_WS_URL` point it at the API. |
 | API → Render | `render.yaml` blueprint: free Docker web service, health check `/api/actuator/health`, auto-deploy on push to `main`. Secrets are entered in the Render dashboard. |
 | Database → Neon | Free PostgreSQL. Flyway creates and seeds it on first start. |
 

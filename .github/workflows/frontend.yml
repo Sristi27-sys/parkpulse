@@ -56,7 +56,7 @@ jobs:
           path: frontend/dist
 
   e2e:
-    name: End-to-end tests (Playwright, demo mode)
+    name: End-to-end, accessibility and Lighthouse (demo mode)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -75,7 +75,23 @@ jobs:
       - run: npx playwright install --with-deps chromium
 
       # Builds the site without an API URL and serves it with vite preview (see playwright.config.ts).
+      # Includes e2e/accessibility.spec.ts: axe-core finds no WCAG 2.1 A/AA violations on any page,
+      # in light and dark mode.
       - run: npm run test:e2e
+
+      # Speed and quality budgets on the same demo-mode build (dist-e2e), see lighthouserc.json:
+      # performance >= 0.85, accessibility >= 0.95, LCP < 2.5 s, TBT < 300 ms, CLS < 0.1, JS < 600 KB.
+      - name: Lighthouse
+        run: npx --yes @lhci/cli@0.17.0 autorun
+
+      - name: Upload Lighthouse reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: lighthouse
+          path: frontend/.lighthouseci/reports
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Upload the Playwright report
         if: failure()

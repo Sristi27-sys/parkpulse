@@ -161,12 +161,18 @@ export function NotificationCenter() {
       <Tooltip title="Alerts">
         <IconButton
           color="inherit"
-          aria-label={unread > 0 ? `Alerts, ${unread} unread` : 'Alerts'}
+          // The name includes the badge's visible text ("9+" past nine) for speech-input users.
+          aria-label={unread > 0 ? `Alerts, ${unread > 9 ? '9+' : unread} unread` : 'Alerts'}
           onClick={(e) => setAnchor(e.currentTarget)}
         >
-          <Badge badgeContent={unread} color="error" max={9}>
+          {/* No badge at zero: MUI keeps an invisible "0" in the page, which would not match the name. */}
+          {unread > 0 ? (
+            <Badge badgeContent={unread} color="error" max={9}>
+              <NotificationsIcon />
+            </Badge>
+          ) : (
             <NotificationsIcon />
-          </Badge>
+          )}
         </IconButton>
       </Tooltip>
       <Popover
