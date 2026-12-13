@@ -69,6 +69,10 @@ app:
     admin-email: ${ADMIN_EMAIL:admin@parkpulse.dev}
     # Blank: no admin account is created.
     admin-password: ${ADMIN_PASSWORD:}
+  push:
+    # Web Push booking alerts. The VAPID key pair is created on first start and kept in the database.
+    enabled: ${APP_PUSH_ENABLED:true}
+    subject: https://github.com/Sristi27-sys/parkpulse
   rate-limit:
     enabled: ${APP_RATE_LIMIT_ENABLED:true}
     auth-per-minute: 10

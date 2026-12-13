@@ -44,6 +44,8 @@ import {
   setBrowserAlerts,
   showBrowserAlert,
 } from './browserAlerts';
+import { PushAlertsSwitch } from './PushAlertsSwitch';
+import { pushSupported, unsubscribeFromPush } from './pushAlerts';
 import { freedAlert, localAlertsRead, spaceFreed, watchRemoved } from './watchSlice';
 
 const icons: Record<NotificationKind, ReactElement> = {
@@ -88,6 +90,13 @@ export function NotificationCenter() {
       `parkpulse-${alert.kind}-${alert.reservationId ?? ''}`,
     );
   }, []);
+
+  // Signed out: stop this device's push alerts. The push service then answers 410 for it, and the
+  // API forgets the subscription on its next delivery.
+  const signedIn = session !== null;
+  useEffect(() => {
+    if (!signedIn && pushSupported()) void unsubscribeFromPush().catch(() => undefined);
+  }, [signedIn]);
 
   // The signed-in user's booking alerts.
   useEffect(() => {
@@ -177,6 +186,7 @@ export function NotificationCenter() {
             </Button>
           </Stack>
           <BrowserAlertsSwitch />
+          <PushAlertsSwitch />
           <Divider />
           <AlertList alerts={alerts} />
           {watches.length > 0 && (

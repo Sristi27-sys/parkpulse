@@ -51,7 +51,7 @@ flowchart TB
         AS[AnalyticsService]
         Sim["SimulatorService + SimulatorEngine<br/>@Scheduled, 250 ms ticks"]
         Exp["ReservationExpiryJob<br/>@Scheduled, 15 s: hold, warn, expire"]
-        Alerts["ReservationAlerts → NotificationService<br/>inbox + /user/queue/notifications"]
+        Alerts["ReservationAlerts → NotificationService<br/>inbox + /user/queue/notifications + Web Push"]
         Rec["SpaceStatusRecorder<br/>the only place a status changes"]
     end
     subgraph Bus["Event bus: SpaceEventPublisher"]
@@ -284,6 +284,15 @@ Migrations live in `backend/src/main/resources/db/migration`:
 - `V8__notifications.sql` adds the alert inbox.
 - `V9__more_garages.sql` adds Cyber Hub (Gurugram) and Connaught Place (New Delhi), each garage's
   location, their rates and a week of history.
+- `V10__web_push.sql` adds the server's VAPID key pair and each device's push subscription.
+
+**Web Push:** after an alert's transaction commits, `PushService` delivers it to each of the user's
+devices on virtual threads. The message is encrypted for that browser (RFC 8291: ECDH with its key,
+HKDF with its auth secret, AES-128-GCM) and carries a VAPID JWT (ES256) signed with the server key,
+which is created once and kept in `push_vapid_key`. Browsers supply the endpoint URL, so the API only
+posts to known push services (Google, Mozilla, Microsoft, Apple); a 404 or 410 deletes the
+subscription. "Ends soon" alerts are sent urgent with a 3-minute TTL, so an offline phone never
+shows a stale warning.
 
 **Forecast:** for each coming hour, the average occupancy at that hour over the last 7 days (their
 low and high give the range), shifted by how far today differs from the usual right now; the

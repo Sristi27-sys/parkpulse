@@ -55,6 +55,10 @@ simulated: no money moves. Played at 1.2× speed.*
 - **Alerts:** signed-in drivers hear when their hold starts, ends in 2 minutes, expires or moves,
   pushed over STOMP to their own queue and kept in an inbox. Anyone can watch a taken space and get
   an alert when it frees up. Alerts show as toasts and, if allowed, as browser notifications.
+- **Push alerts with the app closed:** turn on Web Push in the alerts menu and booking alerts reach
+  the phone or desktop even when no ParkPulse tab is open. The API encrypts each alert for that
+  browser (RFC 8291) and signs it with its own VAPID key (RFC 8292), using only the JDK; the key
+  pair is created on first start, so there is nothing to configure.
 - **Three garages on a map:** Noida, Gurugram and New Delhi on an OpenStreetMap (Leaflet), coloured
   by free spaces, with a garage picker for every page.
 - **EV charging:** each EV bay shows its charging session (charge, kWh delivered, time to full),
@@ -209,6 +213,8 @@ All endpoints are under `/api` and errors are RFC 9457 ProblemDetail.
 | POST | `/reservations/check-in` | Check in with a pass code: the car has arrived |
 | DELETE | `/reservations/{id}` | Cancel a booking (refunded if paid) |
 | GET | `/notifications` | The signed-in user's alerts; `POST /notifications/read` marks them read |
+| GET | `/push/public-key` | The VAPID key a browser subscribes to Web Push with |
+| POST / DELETE | `/push/subscriptions` | Turn push alerts on (the browser's subscription) or off (`?endpoint=`) for this device |
 | GET | `/garages/{id}/analytics/hourly?date=` | Occupancy % per hour for a day |
 | GET | `/garages/{id}/analytics/forecast?hours=` | Expected occupancy for the coming 1–24 hours, with a range |
 | GET / PUT | `/simulator` | Read or change the simulator (`enabled`, `eventsPerSecond`; changing it needs the admin) |
@@ -266,7 +272,6 @@ capped at 5 connections for Neon's free tier.
 - Ingest real sensor data over MQTT, with Kafka as the backbone
 - Real charger telemetry (OCPP) instead of simulated EV sessions
 - A real payment gateway (in test mode) behind the checkout
-- Web Push, so alerts arrive with the app closed
 - Sign-in with an identity provider (OIDC) next to email and password
 
 ## Author

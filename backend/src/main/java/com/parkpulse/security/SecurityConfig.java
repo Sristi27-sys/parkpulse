@@ -34,7 +34,8 @@ import org.springframework.web.filter.CorsFilter;
  * Stateless security: a JWT in the {@code Authorization} header, no cookies, so no CSRF tokens.
  *
  * <p>Almost everything stays public (the live map, guest reservations, analytics). Only these need
- * a token: {@code /api/auth/me}, {@code /api/reservations/mine}, and, for admins, changing the
+ * a token: {@code /api/auth/me}, {@code /api/reservations/mine}, the notification inbox, push
+ * subscriptions, and, for admins, changing the
  * simulator and {@code /api/admin/**}. A bad or expired token is rejected even on public endpoints,
  * so the frontend learns to drop it.
  */
@@ -58,7 +59,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PUT, "/api/simulator").hasRole("ADMIN")
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/auth/me", "/api/reservations/mine", "/api/notifications",
-                                "/api/notifications/**").authenticated()
+                                "/api/notifications/**", "/api/push/subscriptions").authenticated()
                         .anyRequest().permitAll())
                 .oauth2ResourceServer(oauth -> oauth
                         .jwt(jwt -> jwt.decoder(jwtDecoder).jwtAuthenticationConverter(rolesConverter()))

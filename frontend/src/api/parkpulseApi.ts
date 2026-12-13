@@ -92,6 +92,18 @@ export const parkpulseApi = createApi({
       query: () => ({ url: '/api/notifications/read', method: 'POST' }),
       invalidatesTags: ['Notifications'],
     }),
+    /** The API's VAPID key for Web Push (live API only). */
+    getPushKey: build.query<{ publicKey: string }, void>({ query: () => '/api/push/public-key' }),
+    savePushSubscription: build.mutation<null, PushSubscriptionJSON>({
+      query: (body) => ({ url: '/api/push/subscriptions', method: 'POST', body }),
+    }),
+    deletePushSubscription: build.mutation<null, string>({
+      query: (endpoint) => ({
+        url: '/api/push/subscriptions',
+        method: 'DELETE',
+        params: { endpoint },
+      }),
+    }),
     getGarages: build.query<Garage[], void>({ query: () => '/api/garages' }),
     getRates: build.query<Rate[], number>({
       query: (garageId) => `/api/garages/${garageId}/rates`,
@@ -209,6 +221,9 @@ export const {
   useGetMyReservationsQuery,
   useGetNotificationsQuery,
   useMarkNotificationsReadMutation,
+  useLazyGetPushKeyQuery,
+  useSavePushSubscriptionMutation,
+  useDeletePushSubscriptionMutation,
   useGetGaragesQuery,
   useGetRatesQuery,
   useGetAdminStatsQuery,

@@ -1,6 +1,6 @@
 /*
  * ParkPulse service worker. It keeps the app shell so the site opens offline (in demo mode: the
- * live API needs the network), and shows alerts as system notifications.
+ * live API needs the network), shows alerts as system notifications and receives Web Push alerts.
  *
  *  - pages: network first (revalidated), falling back to the last index.html seen
  *  - /assets/*: cache first (file names carry a content hash, so they never change)
@@ -97,13 +97,47 @@ self.addEventListener('fetch', (event) => {
   );
 });
 
-/** Tapping an alert brings ParkPulse to the front (or opens it). */
+/**
+ * A Web Push alert from the API (encrypted end to end; the browser has already decrypted it). When
+ * a ParkPulse tab is in front, its in-app toast says the same thing, so no system notification.
+ * The tag matches the one in-page alerts use, so the same alert never shows twice.
+ */
+self.addEventListener('push', (event) => {
+  let alert;
+  try {
+    alert = event.data ? event.data.json() : {};
+  } catch {
+    alert = { title: 'ParkPulse', body: event.data ? event.data.text() : '' };
+  }
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) => {
+      const inFront = windows.some(
+        (w) => w.url.startsWith(SCOPE) && w.visibilityState === 'visible',
+      );
+      if (inFront && alert.kind !== 'HELLO') return undefined;
+      const page = alert.reservationId != null ? '#/reservations' : '';
+      return self.registration.showNotification(alert.title || 'ParkPulse', {
+        body: alert.body || '',
+        tag: `parkpulse-${alert.kind || 'alert'}-${alert.reservationId ?? ''}`,
+        icon: new URL('icon-192.png', SCOPE).href,
+        data: { url: new URL(page, SCOPE).href },
+      });
+    }),
+  );
+});
+
+/** Tapping an alert brings ParkPulse to the front (or opens it), on the page the alert is about. */
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  const target = (event.notification.data && event.notification.data.url) || SCOPE;
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) => {
       const open = windows.find((w) => w.url.startsWith(SCOPE));
-      return open ? open.focus() : self.clients.openWindow(SCOPE);
+      if (!open) return self.clients.openWindow(target);
+      return open
+        .focus()
+        .then((w) => (target !== SCOPE && w.navigate ? w.navigate(target) : w))
+        .catch(() => undefined);
     }),
   );
 });
