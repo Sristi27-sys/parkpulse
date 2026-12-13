@@ -16,6 +16,8 @@ public abstract class PostgresIntegrationTest {
         registry.add("app.simulator.enabled", () -> "false");
         // Tests fire many writes from 127.0.0.1; RateLimitIT turns limiting back on.
         registry.add("app.rate-limit.enabled", () -> "false");
+        // Prices in most tests are the plain rate; DemandPricingIT turns demand pricing back on.
+        registry.add("app.pricing.demand-enabled", () -> "false");
     }
 
     /** Removes reservations made by tests and frees the spaces they held. */

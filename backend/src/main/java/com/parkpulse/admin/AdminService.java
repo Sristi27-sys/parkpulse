@@ -4,6 +4,11 @@ import com.parkpulse.admin.AdminDtos.DayTakings;
 import com.parkpulse.admin.AdminDtos.GarageStats;
 import com.parkpulse.admin.AdminDtos.MonthTakings;
 import com.parkpulse.admin.AdminDtos.RateUpdate;
+import com.parkpulse.admin.AdminDtos.DemandPricingStatus;
+import com.parkpulse.billing.DemandPricing;
+import com.parkpulse.billing.DemandPricingRepository;
+import com.parkpulse.billing.DemandPricingService;
+import com.parkpulse.billing.DemandPricingService.Demand;
 import com.parkpulse.billing.RateRepository;
 import com.parkpulse.billing.RateRepository.Rate;
 import com.parkpulse.common.FieldValidationException;
@@ -31,12 +36,16 @@ public class AdminService {
 
     private final GarageRepository garages;
     private final RateRepository rates;
+    private final DemandPricingRepository demandRules;
+    private final DemandPricingService demand;
     private final JdbcClient jdbc;
     private final Clock clock;
     private final ZoneId zone;
 
-    public AdminService(GarageRepository garages, RateRepository rates, JdbcClient jdbc, Clock clock,
-            AppProperties properties) {
+    public AdminService(GarageRepository garages, RateRepository rates, DemandPricingRepository demandRules,
+            DemandPricingService demand, JdbcClient jdbc, Clock clock, AppProperties properties) {
+        this.demandRules = demandRules;
+        this.demand = demand;
         this.garages = garages;
         this.rates = rates;
         this.jdbc = jdbc;
@@ -137,6 +146,22 @@ public class AdminService {
         }
         updates.forEach(u -> rates.upsert(garageId, u.spaceType(), u.paisePerHour()));
         return rates.forGarage(garageId);
+    }
+
+    /** The garage's demand pricing and what it means right now. */
+    public DemandPricingStatus demandPricing(Long garageId) {
+        checkGarage(garageId);
+        Demand now = demand.demandAt(garageId, clock.instant());
+        return new DemandPricingStatus(demand.rule(garageId), now.percent(), now.adjustment());
+    }
+
+    public DemandPricingStatus updateDemandPricing(Long garageId, DemandPricing rule) {
+        checkGarage(garageId);
+        rule.problems().stream().findFirst().ifPresent(p -> {
+            throw new FieldValidationException(p.field(), p.message());
+        });
+        demandRules.save(garageId, rule);
+        return demandPricing(garageId);
     }
 
     private void checkGarage(Long garageId) {

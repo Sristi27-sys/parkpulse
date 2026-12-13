@@ -69,6 +69,9 @@ app:
     admin-email: ${ADMIN_EMAIL:admin@parkpulse.dev}
     # Blank: no admin account is created.
     admin-password: ${ADMIN_PASSWORD:}
+  pricing:
+    # Demand pricing (quiet discount, busy and full surcharges per garage). Off: every booking pays the plain rate.
+    demand-enabled: ${APP_DEMAND_PRICING_ENABLED:true}
   push:
     # Web Push booking alerts. The VAPID key pair is created on first start and kept in the database.
     enabled: ${APP_PUSH_ENABLED:true}

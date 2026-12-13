@@ -16,6 +16,11 @@ public final class Pricing {
         return Math.toIntExact(rupees * 100);
     }
 
+    /** An hourly rate changed by {@code percent} (negative is cheaper), to the nearest paisa. */
+    public static int adjust(int paisePerHour, int percent) {
+        return Math.toIntExact(((long) paisePerHour * (100 + percent) + 50) / 100);
+    }
+
     /** The GST inside a GST-inclusive total, rounded to the nearest paisa. */
     public static int gstIn(int totalPaise) {
         return Math.round(totalPaise * GST_PERCENT / (100f + GST_PERCENT));

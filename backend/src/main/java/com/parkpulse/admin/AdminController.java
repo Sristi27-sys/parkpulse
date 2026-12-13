@@ -1,6 +1,8 @@
 package com.parkpulse.admin;
 
+import com.parkpulse.admin.AdminDtos.DemandPricingStatus;
 import com.parkpulse.admin.AdminDtos.GarageStats;
+import com.parkpulse.billing.DemandPricing;
 import com.parkpulse.admin.AdminDtos.MonthTakings;
 import com.parkpulse.admin.AdminDtos.RateUpdate;
 import com.parkpulse.billing.RateRepository.Rate;
@@ -43,6 +45,18 @@ public class AdminController {
             @Parameter(description = "Month as YYYY-MM, garage local time", example = "2026-12")
             @RequestParam(required = false) String month) {
         return admin.takings(id, month);
+    }
+
+    @GetMapping("/garages/{id}/demand-pricing")
+    @Operation(summary = "Demand pricing: the quiet, busy and full tiers, and the tier right now")
+    public DemandPricingStatus demandPricing(@PathVariable Long id) {
+        return admin.demandPricing(id);
+    }
+
+    @PutMapping("/garages/{id}/demand-pricing")
+    @Operation(summary = "Change demand pricing; applies to new bookings")
+    public DemandPricingStatus updateDemandPricing(@PathVariable Long id, @RequestBody DemandPricing rule) {
+        return admin.updateDemandPricing(id, rule);
     }
 
     @PutMapping("/garages/{id}/rates")

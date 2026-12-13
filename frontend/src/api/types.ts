@@ -145,12 +145,45 @@ export interface Rate {
   paisePerHour: number;
 }
 
+export type DemandTier = 'QUIET' | 'NORMAL' | 'BUSY' | 'FULL';
+
+/** The tier at some occupancy and the change to the hourly rate, in percent (negative is cheaper). */
+export interface DemandAdjustment {
+  tier: DemandTier;
+  percent: number;
+}
+
+/** How a garage's hourly rate moves with occupancy (thresholds are percent of spaces taken). */
+export interface DemandPricing {
+  enabled: boolean;
+  quietBelow: number;
+  quietDiscount: number;
+  busyFrom: number;
+  busySurcharge: number;
+  fullFrom: number;
+  fullSurcharge: number;
+}
+
+/** Admin: a garage's demand pricing and what it does at the current occupancy. */
+export interface DemandPricingStatus {
+  rule: DemandPricing;
+  occupancyNow: number;
+  now: DemandAdjustment;
+}
+
 export interface Quote {
   spaceId: number;
   spaceType: SpaceType;
   minutes: number;
+  /** The hourly rate after demand pricing. */
   paisePerHour: number;
   amountPaise: number;
+  /** The garage's rate before demand pricing. */
+  basePaisePerHour: number;
+  demandTier: DemandTier;
+  adjustmentPercent: number;
+  /** Occupancy now, or as forecast for a later start. */
+  demandPercent: number;
 }
 
 export interface Receipt {

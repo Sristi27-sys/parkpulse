@@ -25,6 +25,8 @@ import type {
   LoginRequest,
   PaymentMethod,
   Quote,
+  DemandPricing,
+  DemandPricingStatus,
   Rate,
   Receipt,
   RegisterRequest,
@@ -130,6 +132,22 @@ export const parkpulseApi = createApi({
       }),
       invalidatesTags: ['Rates'],
     }),
+    /** Admin only. */
+    getDemandPricing: build.query<DemandPricingStatus, number>({
+      query: (garageId) => `/api/admin/garages/${garageId}/demand-pricing`,
+      providesTags: ['Rates'],
+    }),
+    updateDemandPricing: build.mutation<
+      DemandPricingStatus,
+      { garageId: number; rule: DemandPricing }
+    >({
+      query: ({ garageId, rule }) => ({
+        url: `/api/admin/garages/${garageId}/demand-pricing`,
+        method: 'PUT',
+        body: rule,
+      }),
+      invalidatesTags: ['Rates'],
+    }),
     getLevels: build.query<Level[], number>({
       query: (garageId) => `/api/garages/${garageId}/levels`,
     }),
@@ -183,7 +201,8 @@ export const parkpulseApi = createApi({
       query: (code) => ({ url: '/api/reservations/check-in', method: 'POST', body: { code } }),
       invalidatesTags: ['Reservations'],
     }),
-    getQuote: build.query<Quote, { spaceId: number; minutes: number }>({
+    /** startsAt (ISO) prices a later slot at the occupancy forecast for that hour. */
+    getQuote: build.query<Quote, { spaceId: number; minutes: number; startsAt?: string }>({
       query: (params) => ({ url: '/api/reservations/quote', params }),
       providesTags: ['Rates'],
     }),
@@ -228,6 +247,8 @@ export const {
   useGetRatesQuery,
   useGetAdminStatsQuery,
   useGetAdminTakingsQuery,
+  useGetDemandPricingQuery,
+  useUpdateDemandPricingMutation,
   useUpdateRatesMutation,
   useGetLevelsQuery,
   useGetSpacesQuery,

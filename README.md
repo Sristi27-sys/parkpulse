@@ -50,6 +50,10 @@ simulated: no money moves. Played at 1.2× speed.*
 - **Pricing and checkout:** hourly rates per garage and kind of space, GST included, a simulated
   checkout (UPI, card or wallet; no real payment) and a printable GST receipt. Cancelling a paid
   booking refunds it.
+- **Demand pricing:** the hourly rate moves with how full the garage is when the booking starts:
+  10% off below 30% full, +20% from 70% and +40% from 90% by default, each garage set by the admin.
+  "Now" counts parked and held spaces; a later slot uses the occupancy forecast for that hour. The
+  booking dialog says why a price moved, and a booking keeps the price it was quoted.
 - **QR passes and check-in:** every booking has a pass with a QR code. Scan it with the phone
   camera on the Check in page (or type its 8-character code) when the car arrives.
 - **Route to your space:** each booking (and the check-in screen) shows the way from the entrance
@@ -209,7 +213,7 @@ All endpoints are under `/api` and errors are RFC 9457 ProblemDetail.
 | GET | `/reservations?plate=` | Reservations for a number plate |
 | GET | `/reservations/mine` | The signed-in user's reservations |
 | GET | `/reservations/space/{id}/slots` | A space's booked slots from now on |
-| GET | `/reservations/quote?spaceId=&minutes=` | The price of a booking |
+| GET | `/reservations/quote?spaceId=&minutes=&startsAt=` | The price of a booking, with the demand tier (optional `startsAt` prices a later slot) |
 | POST | `/reservations/{id}/pay` | Simulated checkout (`method`: UPI, CARD or WALLET) |
 | GET | `/reservations/{id}/receipt` | GST receipt of a paid booking |
 | GET | `/reservations/check-in/{code}` | The booking behind a pass |
@@ -224,14 +228,15 @@ All endpoints are under `/api` and errors are RFC 9457 ProblemDetail.
 | GET | `/admin/garages/{id}/stats` | Admin: today's bookings, holds and takings |
 | GET | `/admin/garages/{id}/takings?month=YYYY-MM` | Admin: a month's takings, day by day (this month by default) |
 | PUT | `/admin/garages/{id}/rates` | Admin: set hourly rates |
+| GET / PUT | `/admin/garages/{id}/demand-pricing` | Admin: demand pricing tiers, and the tier right now |
 
 STOMP endpoint `/ws` (native WebSocket): `/topic/levels/{levelId}/spaces` and `/topic/garages/{id}/summary`. Connect with `Authorization: Bearer <token>` in the STOMP CONNECT headers to also receive your booking alerts on `/user/queue/notifications` (the inbox is `GET /api/notifications`).
 
 ## Testing
 
 ```bash
-cd backend && ./mvnw verify     # 174 tests: unit + @WebMvcTest, then integration tests on PostgreSQL
-cd frontend && npm test          # 108 tests (Vitest + Testing Library)
+cd backend && ./mvnw verify     # 195 tests: unit + @WebMvcTest, then integration tests on PostgreSQL
+cd frontend && npm test          # 135 tests (Vitest + Testing Library)
 cd frontend && npm run test:e2e  # Playwright in Chromium, against a demo-mode build (first: npx playwright install chromium)
 ```
 

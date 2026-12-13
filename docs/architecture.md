@@ -285,6 +285,14 @@ Migrations live in `backend/src/main/resources/db/migration`:
 - `V9__more_garages.sql` adds Cyber Hub (Gurugram) and Connaught Place (New Delhi), each garage's
   location, their rates and a week of history.
 - `V10__web_push.sql` adds the server's VAPID key pair and each device's push subscription.
+- `V11__demand_pricing.sql` adds each garage's demand pricing tiers, with CHECK constraints that
+  keep them in order.
+
+**Demand pricing:** quotes and bookings share one path, `ReservationService.priceOf`: the base rate
+for the kind of space, moved by the tier the garage is in when the booking starts. For "now" that is
+the share of spaces occupied or reserved; for a later slot it is the forecast for that hour (the
+same forecast the Forecast page shows, up to 8 days ahead). The price is fixed when the booking is
+made.
 
 **Web Push:** after an alert's transaction commits, `PushService` delivers it to each of the user's
 devices on virtual threads. The message is encrypted for that browser (RFC 8291: ECDH with its key,

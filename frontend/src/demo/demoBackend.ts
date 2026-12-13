@@ -14,6 +14,8 @@ import type {
   PaymentMethod,
   ProblemDetail,
   Quote,
+  DemandPricing,
+  DemandPricingStatus,
   Rate,
   Receipt,
   RegisterRequest,
@@ -26,6 +28,7 @@ import type {
   User,
 } from '../api/types';
 import { validateRegistration } from '../auth/validation';
+import { adjust, DEFAULT_DEMAND_PRICING, demandAt, demandProblems } from '../billing/demand';
 import { amountFor, GST_PERCENT, gstIn } from '../billing/pricing';
 import { GARAGE_TIME_ZONE } from '../config';
 import { HOLD_LEAD_MS, validateReservation } from '../reservations/validation';
@@ -66,6 +69,7 @@ export class DemoBackend {
   private readonly rateList: (Rate & { garageId: number })[];
   /** Paid reservations: how and when (the Reservation itself carries status and number). */
   private readonly payments = new Map<number, { method: PaymentMethod; paidAt: string }>();
+  private readonly demandRules = new Map<number, DemandPricing>();
   private readonly spaces = new Map<number, Space>();
   private reservations: Reservation[] = [];
   private nextReservationId = 1;
@@ -282,9 +286,8 @@ export class DemoBackend {
       );
     }
 
-    const perHour = this.rateFor(space);
-    if (perHour === null)
-      return conflict(`No rate is set for ${space.type} spaces in this garage.`);
+    const price = this.priceOf(space, startMs, request.minutes);
+    if (price === null) return conflict(`No rate is set for ${space.type} spaces in this garage.`);
 
     if (holdNow) this.setStatus(space, 'RESERVED', now);
     const reservation: Reservation = {
@@ -298,7 +301,7 @@ export class DemoBackend {
       expiresAt: new Date(endMs).toISOString(),
       status: holdNow ? 'ACTIVE' : 'SCHEDULED',
       movedFromCode: null,
-      amountPaise: amountFor(perHour, request.minutes),
+      amountPaise: price.amountPaise,
       paymentStatus: 'UNPAID',
       receiptNumber: null,
       checkInCode: newCheckInCode(),
@@ -408,30 +411,49 @@ export class DemoBackend {
       });
     }
     const now = this.now();
+    const hourStart = garageHourStart(garageDate(now), garageHour(now)).getTime();
+    return ok({
+      garageId,
+      timezone: GARAGE_TIME_ZONE,
+      generatedAt: now.toISOString(),
+      currentPercent: Math.round(this.occupiedNow(garageId) * 10) / 10,
+      basedOnDays: 7,
+      hours: this.forecastPoints(garageId, hours).map((p, i) => ({
+        startsAt: new Date(hourStart + (i + 1) * 3_600_000).toISOString(),
+        ...p,
+      })),
+    });
+  }
+
+  /** The next `hours` hours of forecast, from the demo's week of history and occupancy now. */
+  private forecastPoints(garageId: number, hours: number) {
+    const now = this.now();
     const today = garageDate(now);
     const levels = this.levelList.filter((l) => l.garageId === garageId);
-    const levelIds = new Set(levels.map((l) => l.id));
     const history = Array.from({ length: 7 }, (_, i) =>
       demoHourly(garageId, levels, shiftDate(today, i - 7), now).overall.hours.map(
         (h) => h.occupancyPercent,
       ),
     );
+    return forecast(history, garageHour(now), this.occupiedNow(garageId), hours);
+  }
+
+  /** Spaces with a car in them, as a percent of all the garage's spaces. */
+  private occupiedNow(garageId: number): number {
+    return this.shareOf(garageId, (s) => s.status === 'OCCUPIED');
+  }
+
+  /** Spaces with a car in them or held for one: what demand pricing goes by "now", as the API. */
+  private takenNow(garageId: number): number {
+    return this.shareOf(garageId, (s) => s.status !== 'FREE');
+  }
+
+  private shareOf(garageId: number, counts: (space: Space) => boolean): number {
+    const levelIds = new Set(
+      this.levelList.filter((l) => l.garageId === garageId).map((l) => l.id),
+    );
     const here = [...this.spaces.values()].filter((s) => levelIds.has(s.levelId));
-    const occupied = here.filter((s) => s.status === 'OCCUPIED').length;
-    const current = here.length === 0 ? 0 : (100 * occupied) / here.length;
-    const hour = garageHour(now);
-    const hourStart = garageHourStart(today, hour).getTime();
-    return ok({
-      garageId,
-      timezone: GARAGE_TIME_ZONE,
-      generatedAt: now.toISOString(),
-      currentPercent: Math.round(current * 10) / 10,
-      basedOnDays: history.length,
-      hours: forecast(history, hour, current, hours).map((p, i) => ({
-        startsAt: new Date(hourStart + (i + 1) * 3_600_000).toISOString(),
-        ...p,
-      })),
-    });
+    return here.length === 0 ? 0 : (100 * here.filter(counts).length) / here.length;
   }
 
   /** Admin page figures. Demo mode has no admin login: the data is this browser's own. */
@@ -520,19 +542,37 @@ export class DemoBackend {
     );
   }
 
-  quote(spaceId: number, minutes: number): DemoResult<Quote> {
+  /** A later `startsAt` (ISO) is priced at the occupancy forecast for that hour. */
+  quote(spaceId: number, minutes: number, startsAt?: string): DemoResult<Quote> {
     const space = this.spaces.get(spaceId);
     if (!space) return notFound('Space', spaceId);
-    const perHour = this.rateFor(space);
-    if (perHour === null)
-      return conflict(`No rate is set for ${space.type} spaces in this garage.`);
-    return ok({
-      spaceId,
-      spaceType: space.type,
+    const now = this.now().getTime();
+    const requested = startsAt ? Date.parse(startsAt) : NaN;
+    const price = this.priceOf(
+      space,
+      Number.isNaN(requested) || requested < now ? now : requested,
       minutes,
-      paisePerHour: perHour,
-      amountPaise: amountFor(perHour, minutes),
-    });
+    );
+    if (price === null) return conflict(`No rate is set for ${space.type} spaces in this garage.`);
+    return ok(price);
+  }
+
+  adminDemandPricing(garageId: number): DemoResult<DemandPricingStatus> {
+    if (!this.garageList.some((g) => g.id === garageId)) return notFound('Garage', garageId);
+    const rule = this.demandRule(garageId);
+    const occupancyNow = Math.round(this.takenNow(garageId) * 10) / 10;
+    return ok({ rule: { ...rule }, occupancyNow, now: demandAt(rule, occupancyNow) });
+  }
+
+  updateDemandPricing(garageId: number, rule: DemandPricing): DemoResult<DemandPricingStatus> {
+    if (!this.garageList.some((g) => g.id === garageId)) return notFound('Garage', garageId);
+    const problems = Object.entries(demandProblems(rule));
+    if (problems.length > 0) {
+      const [field, message] = problems[0]!;
+      return fail({ status: 400, title: 'Validation failed', errors: [{ field, message }] });
+    }
+    this.demandRules.set(garageId, { ...rule });
+    return this.adminDemandPricing(garageId);
   }
 
   pay(reservationId: number, method: PaymentMethod, token?: string): DemoResult<Reservation> {
@@ -589,6 +629,39 @@ export class DemoBackend {
       gstPaise: gstIn(r.amountPaise),
       gstPercent: GST_PERCENT,
     });
+  }
+
+  private demandRule(garageId: number): DemandPricing {
+    return this.demandRules.get(garageId) ?? DEFAULT_DEMAND_PRICING;
+  }
+
+  /** As the API: the base rate moved by demand when the booking starts. */
+  private priceOf(space: Space, startMs: number, minutes: number): Quote | null {
+    const base = this.rateFor(space);
+    const garageId = this.levelList.find((l) => l.id === space.levelId)?.garageId;
+    if (base === null || garageId === undefined) return null;
+    const now = this.now();
+    const today = garageDate(now);
+    const hourStart = garageHourStart(today, garageHour(now)).getTime();
+    const ahead = Math.floor((startMs - hourStart) / 3_600_000);
+    const expected =
+      startMs > now.getTime() && ahead > 0
+        ? this.forecastPoints(garageId, Math.min(ahead, 8 * 24)).at(-1)?.percent
+        : undefined;
+    const percent = Math.round((expected ?? this.takenNow(garageId)) * 10) / 10;
+    const adjustment = demandAt(this.demandRule(garageId), percent);
+    const perHour = adjust(base, adjustment.percent);
+    return {
+      spaceId: space.id,
+      spaceType: space.type,
+      minutes,
+      paisePerHour: perHour,
+      amountPaise: amountFor(perHour, minutes),
+      basePaisePerHour: base,
+      demandTier: adjustment.tier,
+      adjustmentPercent: adjustment.percent,
+      demandPercent: percent,
+    };
   }
 
   private rateFor(space: Space): number | null {

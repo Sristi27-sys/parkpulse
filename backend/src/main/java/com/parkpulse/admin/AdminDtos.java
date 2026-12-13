@@ -1,5 +1,7 @@
 package com.parkpulse.admin;
 
+import com.parkpulse.billing.DemandPricing;
+
 import com.parkpulse.garage.SpaceType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
@@ -41,5 +43,9 @@ public final class AdminDtos {
 
     @Schema(description = "One day's checkouts and takings")
     public record DayTakings(LocalDate date, long paid, long revenuePaise) {
+    }
+
+    @Schema(description = "A garage's demand pricing, and what it does at the current occupancy")
+    public record DemandPricingStatus(DemandPricing rule, double occupancyNow, DemandPricing.Adjustment now) {
     }
 }

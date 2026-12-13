@@ -1,6 +1,8 @@
 package com.parkpulse.reservation;
 
 import com.parkpulse.account.Caller;
+import com.parkpulse.billing.DemandPricingService;
+import com.parkpulse.billing.DemandPricingService.Demand;
 import com.parkpulse.billing.PaymentMethod;
 import com.parkpulse.billing.Pricing;
 import com.parkpulse.billing.RateRepository;
@@ -61,13 +63,16 @@ public class ReservationService {
     private final SpaceRepository spaces;
     private final SpaceStatusRecorder recorder;
     private final RateRepository rates;
+    private final DemandPricingService demand;
     private final Clock clock;
     private final DateTimeFormatter slotFormat;
     private final DateTimeFormatter receiptDate;
 
     public ReservationService(ReservationRepository reservations, SpaceRepository spaces,
-            SpaceStatusRecorder recorder, RateRepository rates, Clock clock, AppProperties properties) {
+            SpaceStatusRecorder recorder, RateRepository rates, DemandPricingService demand, Clock clock,
+            AppProperties properties) {
         this.reservations = reservations;
+        this.demand = demand;
         this.spaces = spaces;
         this.recorder = recorder;
         this.rates = rates;
@@ -106,7 +111,7 @@ public class ReservationService {
                 expiresAt,
                 caller == null ? null : caller.userId(),
                 holdNow ? ReservationStatus.ACTIVE : ReservationStatus.SCHEDULED);
-        reservation.setPrice(Pricing.amountFor(rateOf(space), request.minutes()));
+        reservation.setPrice(priceOf(space, startsAt, request.minutes()).amountPaise());
         return ReservationResponse.from(reservations.saveAndFlush(reservation));
     }
 
@@ -197,13 +202,22 @@ public class ReservationService {
     // ---- pricing and the simulated checkout ---------------------------------------------------
 
     @Transactional(readOnly = true)
-    public Quote quote(Long spaceId, int minutes) {
+    public Quote quote(Long spaceId, int minutes, @Nullable Instant startsAt) {
         if (minutes < 15 || minutes > 120) {
             throw new FieldValidationException("minutes", "must be between 15 and 120");
         }
         Space space = spaces.findById(spaceId).orElseThrow(() -> new NotFoundException("Space", spaceId));
-        int perHour = rateOf(space);
-        return new Quote(spaceId, space.getType(), minutes, perHour, Pricing.amountFor(perHour, minutes));
+        Instant now = clock.instant();
+        return priceOf(space, startsAt == null || startsAt.isBefore(now) ? now : startsAt, minutes);
+    }
+
+    /** The base rate moved by demand when the booking starts; quotes and bookings share this. */
+    private Quote priceOf(Space space, Instant startsAt, int minutes) {
+        int base = rateOf(space);
+        Demand d = demand.demandAt(space.getLevel().getGarage().getId(), startsAt);
+        int perHour = Pricing.adjust(base, d.adjustment().percent());
+        return new Quote(space.getId(), space.getType(), minutes, perHour, Pricing.amountFor(perHour, minutes), base,
+                d.adjustment().tier(), d.adjustment().percent(), d.percent());
     }
 
     /**

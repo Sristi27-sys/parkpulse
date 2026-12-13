@@ -13,6 +13,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.time.Instant;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import java.net.URI;
@@ -77,9 +78,11 @@ public class ReservationController {
     }
 
     @GetMapping("/quote")
-    @Operation(summary = "What a booking of a space would cost, GST included")
-    public Quote quote(@RequestParam Long spaceId, @RequestParam int minutes) {
-        return reservationService.quote(spaceId, minutes);
+    @Operation(summary = "What a booking of a space would cost, GST and demand pricing included",
+            description = "Pass startsAt for a later slot: its price follows the occupancy forecast for that hour.")
+    public Quote quote(@RequestParam Long spaceId, @RequestParam int minutes,
+            @RequestParam(required = false) Instant startsAt) {
+        return reservationService.quote(spaceId, minutes, startsAt);
     }
 
     @PostMapping("/{id}/pay")

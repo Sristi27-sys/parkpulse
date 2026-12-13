@@ -1,5 +1,7 @@
 package com.parkpulse.reservation;
 
+import com.parkpulse.billing.DemandPricing;
+
 import com.parkpulse.billing.PaymentMethod;
 import com.parkpulse.billing.PaymentStatus;
 import com.parkpulse.garage.SpaceType;
@@ -69,8 +71,18 @@ public final class ReservationDtos {
         }
     }
 
-    @Schema(description = "What a booking of this space would cost")
-    public record Quote(Long spaceId, SpaceType spaceType, int minutes, int paisePerHour, int amountPaise) {
+    @Schema(description = "What a booking of this space would cost, demand pricing included")
+    public record Quote(
+            Long spaceId,
+            SpaceType spaceType,
+            int minutes,
+            @Schema(description = "The hourly rate charged: the base rate after the demand change") int paisePerHour,
+            int amountPaise,
+            @Schema(description = "The garage's rate for this kind of space") int basePaisePerHour,
+            DemandPricing.Tier demandTier,
+            @Schema(description = "Change to the base rate in percent; negative is cheaper") int adjustmentPercent,
+            @Schema(description = "Occupancy the price is based on: now, or as forecast for a later start")
+            double demandPercent) {
     }
 
     public record CheckInRequest(@NotBlank @Size(max = 16) String code) {

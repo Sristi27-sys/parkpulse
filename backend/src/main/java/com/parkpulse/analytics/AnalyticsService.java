@@ -16,6 +16,7 @@ import com.parkpulse.garage.SpaceRepository;
 import com.parkpulse.garage.SpaceRepository.StatusCountRow;
 import com.parkpulse.garage.SpaceStatus;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -131,6 +132,21 @@ public class AnalyticsService {
         int basedOnDays = (int) history.stream().filter(day -> day.stream().anyMatch(Objects::nonNull)).count();
         return new ForecastResponse(garageId, zone.getId(), now, Math.round(current * 10) / 10.0, basedOnDays,
                 List.copyOf(points));
+    }
+
+    /**
+     * Expected occupancy (percent) in the hour that contains {@code at}: the forecast for that hour,
+     * however far ahead, since the forecaster repeats the daily pattern once today's shift fades.
+     * Null when {@code at} falls in the current hour: the caller knows the present better.
+     */
+    public Double expectedPercent(Long garageId, Instant at) {
+        ZonedDateTime hourStart = clock.instant().atZone(zone).truncatedTo(ChronoUnit.HOURS);
+        long ahead = Duration.between(hourStart, at.atZone(zone).truncatedTo(ChronoUnit.HOURS)).toHours();
+        if (ahead <= 0) {
+            return null;
+        }
+        List<ForecastResponse.ForecastHour> hours = forecast(garageId, (int) Math.min(ahead, 8 * 24)).hours();
+        return hours.get(hours.size() - 1).percent();
     }
 
     private List<List<Double>> historyOf(Long garageId, LocalDate today) {

@@ -27,6 +27,9 @@ import com.parkpulse.garage.SpaceRepository;
 import com.parkpulse.garage.SpaceStatus;
 import com.parkpulse.garage.SpaceStatusRecorder;
 import com.parkpulse.garage.SpaceType;
+import com.parkpulse.billing.DemandPricing;
+import com.parkpulse.billing.DemandPricingService;
+import com.parkpulse.billing.DemandPricingService.Demand;
 import com.parkpulse.reservation.ReservationDtos.CreateReservationRequest;
 import com.parkpulse.reservation.ReservationDtos.ReservationResponse;
 import com.parkpulse.support.TestData;
@@ -48,13 +51,15 @@ class ReservationServiceTest {
     private final SpaceRepository spaces = mock(SpaceRepository.class);
     private final SpaceStatusRecorder recorder = mock(SpaceStatusRecorder.class);
     private final RateRepository rates = mock(RateRepository.class);
+    private final DemandPricingService demand = mock(DemandPricingService.class);
     private final ReservationService service =
-            new ReservationService(reservations, spaces, recorder, rates, Clock.fixed(NOW, ZoneOffset.UTC),
+            new ReservationService(reservations, spaces, recorder, rates, demand, Clock.fixed(NOW, ZoneOffset.UTC),
                     new AppProperties(null, null, null, null, null));
 
     @BeforeEach
     void recorderAppliesTheStatus() {
         when(rates.paisePerHour(any(), any())).thenReturn(Optional.of(4000));
+        when(demand.demandAt(any(), any())).thenReturn(new Demand(50, DemandPricing.Adjustment.NONE));
         doAnswer(inv -> {
             Space space = inv.getArgument(0);
             space.changeStatus(inv.getArgument(1), inv.getArgument(2));

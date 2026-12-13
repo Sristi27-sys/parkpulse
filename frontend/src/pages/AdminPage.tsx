@@ -17,6 +17,7 @@ import {
   useGetRatesQuery,
   useUpdateRatesMutation,
 } from '../api/parkpulseApi';
+import { DemandPricingCard } from '../admin/DemandPricingCard';
 import { MonthTakingsCard } from '../admin/MonthTakingsCard';
 import { messageOf } from '../api/problem';
 import type { Rate, SpaceType } from '../api/types';
@@ -54,7 +55,7 @@ export default function AdminPage() {
           <Typography variant="h1">Admin</Typography>
           <Typography color="text.secondary">
             Today at {garage?.name ?? 'the garage'} so far, takings month by month, and what parking
-            costs there.
+            costs there as it fills.
           </Typography>
         </Box>
         <GaragePicker />
@@ -74,6 +75,7 @@ export default function AdminPage() {
           <TodayStats garageId={garageId} />
           <MonthTakingsCard garageId={garageId} />
           <RatesForm key={garageId} garageId={garageId} />
+          <DemandPricingCard key={`demand-${garageId}`} garageId={garageId} />
           <Typography variant="body2" color="text.secondary">
             The sensor simulator has its own page: <Link to="/simulator">Simulator</Link>.
           </Typography>
