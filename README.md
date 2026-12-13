@@ -58,6 +58,11 @@ simulated: no money moves. Played at 1.2× speed.*
   or next (simulated checkout). That car's bookings there in the month cost nothing; the booking
   dialog says so and the receipt shows "paid by monthly pass". The admin sets each garage's pass
   price, and pass sales appear in the month's takings and the CSV.
+- **Number-plate scan:** a camera button on every plate field (booking, lookup, passes) reads the
+  plate with the phone camera or from a photo, and the Check in page can find a car's booking from
+  its plate. Tesseract runs in the browser (nothing is uploaded), loads only on first use, and is
+  served from the site itself; the result is fitted to Indian plate layouts, fixing O/0, I/1, B/8
+  and similar mix-ups by position, and the driver can correct it before using it.
 - **QR passes and check-in:** every booking has a pass with a QR code. Scan it with the phone
   camera on the Check in page (or type its 8-character code) when the car arrives.
 - **Route to your space:** each booking (and the check-in screen) shows the way from the entrance
@@ -255,7 +260,7 @@ STOMP endpoint `/ws` (native WebSocket): `/topic/levels/{levelId}/spaces` and `/
 
 ```bash
 cd backend && ./mvnw verify     # 206 tests: unit + @WebMvcTest, then integration tests on PostgreSQL
-cd frontend && npm test          # 144 tests (Vitest + Testing Library)
+cd frontend && npm test          # 151 tests (Vitest + Testing Library)
 cd frontend && npm run test:e2e  # Playwright in Chromium, against a demo-mode build (first: npx playwright install chromium)
 ```
 

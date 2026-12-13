@@ -1,4 +1,5 @@
 import {
+  InputAdornment,
   Alert,
   Box,
   Button,
@@ -26,6 +27,7 @@ import { useSession } from '../auth/useSession';
 import { demandNote } from '../billing/demand';
 import { rupees, slotLabel, toLocalInput } from '../format';
 import { nearestFreeSpace } from '../map/nearest';
+import { PlateScanButton } from '../ocr/PlateScanButton';
 import { statusLabels } from '../theme';
 import { readDriverName, readPlate, rememberDriver } from './plateStorage';
 import {
@@ -229,6 +231,15 @@ function ReserveForm({
             error={Boolean(errors.plate)}
             helperText={errors.plate ?? 'e.g. UP16 AB 1234'}
             required
+            slotProps={{
+              input: {
+                endAdornment: (
+                  <InputAdornment position="end">
+                    <PlateScanButton onPlate={(plate) => set('plate', plate)} />
+                  </InputAdornment>
+                ),
+              },
+            }}
           />
           {later && (
             <TextField

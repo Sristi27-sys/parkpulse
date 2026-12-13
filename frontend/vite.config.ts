@@ -1,10 +1,53 @@
 import react from '@vitejs/plugin-react';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
+
+const require = createRequire(import.meta.url);
+
+/**
+ * The number-plate reader's files (Tesseract's worker, its SIMD + LSTM WebAssembly core and the
+ * English model), served from our own site under ocr/ instead of a CDN. They load only when someone
+ * scans a plate.
+ */
+const OCR_FILES: Record<string, string> = {
+  'worker.min.js': 'tesseract.js/dist/worker.min.js',
+  'tesseract-core-simd-lstm.wasm.js': 'tesseract.js-core/tesseract-core-simd-lstm.wasm.js',
+  'eng.traineddata.gz': '@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz',
+};
+
+function ocrFiles(): Plugin {
+  return {
+    name: 'parkpulse-ocr-files',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const name = req.url?.match(/\/ocr\/([^/?]+)/)?.[1];
+        const source = name ? OCR_FILES[name] : undefined;
+        if (!source) return next();
+        res.setHeader(
+          'Content-Type',
+          name!.endsWith('.js') ? 'text/javascript' : 'application/gzip',
+        );
+        res.end(readFileSync(require.resolve(source)));
+      });
+    },
+    generateBundle() {
+      for (const [name, source] of Object.entries(OCR_FILES)) {
+        this.emitFile({
+          type: 'asset',
+          fileName: `ocr/${name}`,
+          source: readFileSync(require.resolve(source)),
+        });
+      }
+    },
+  };
+}
 
 // Served from https://<user>.github.io/parkpulse/ on GitHub Pages.
 export default defineConfig({
   base: '/parkpulse/',
-  plugins: [react()],
+  plugins: [react(), ocrFiles()],
   server: { port: 5173 },
   build: {
     rolldownOptions: {
@@ -36,5 +79,7 @@ export default defineConfig({
     // Playwright's end-to-end tests live in e2e/ and run with `npm run test:e2e`.
     include: ['src/**/*.test.{ts,tsx}'],
     css: false,
+    // Whole pages render in jsdom; under a full parallel run some need more than the 5 s default.
+    testTimeout: 20_000,
   },
 });

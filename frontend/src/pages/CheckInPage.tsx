@@ -13,13 +13,54 @@ import {
 } from '@mui/material';
 import { useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router';
-import { useCheckInMutation, useGetByCheckInCodeQuery } from '../api/parkpulseApi';
+import {
+  useCheckInMutation,
+  useGetByCheckInCodeQuery,
+  useLazyGetReservationsQuery,
+} from '../api/parkpulseApi';
 import { messageOf } from '../api/problem';
 import { codeFromScan, formatCode } from '../checkin/checkInUrl';
 import { QrScanner } from '../checkin/QrScanner';
 import { canScan } from '../checkin/scanSupport';
 import { slotLabel } from '../format';
 import { RouteDialog } from '../map/RouteDialog';
+import { bookingToCheckIn } from '../ocr/bookingToCheckIn';
+import { PlateScanButton } from '../ocr/PlateScanButton';
+
+/**
+ * For a driver without the pass to hand: read the car's plate and find its booking for now.
+ */
+function PlateCheckIn({ onCode }: { onCode: (code: string) => void }) {
+  const [find, { isFetching }] = useLazyGetReservationsQuery();
+  const [missing, setMissing] = useState<string | null>(null);
+
+  const lookUp = async (plate: string) => {
+    setMissing(null);
+    const result = await find(plate);
+    const booking = bookingToCheckIn(result.data ?? [], Date.now());
+    if (booking) onCode(booking.checkInCode);
+    else
+      setMissing(result.error ? messageOf(result.error) : `No booking to check in for ${plate}.`);
+  };
+
+  return (
+    <Box>
+      <Typography variant="body2" color="text.secondary">
+        No pass to hand? Read the car&apos;s number plate instead.
+      </Typography>
+      <PlateScanButton
+        variant="button"
+        label={isFetching ? 'Finding the booking…' : 'Scan number plate'}
+        onPlate={(plate) => void lookUp(plate)}
+      />
+      {missing && (
+        <Alert severity="info" sx={{ mt: 1 }}>
+          {missing}
+        </Alert>
+      )}
+    </Box>
+  );
+}
 
 /**
  * What the entrance kiosk (or the driver's phone, from the QR link) shows: find the reservation by
@@ -54,7 +95,7 @@ export default function CheckInPage() {
       <Box>
         <Typography variant="h1">Check in</Typography>
         <Typography color="text.secondary">
-          Scan the QR code on your parking pass, or type its code.
+          Scan the QR code on your parking pass, type its code, or scan the car's number plate.
         </Typography>
       </Box>
 
@@ -78,6 +119,8 @@ export default function CheckInPage() {
           </Button>
         )}
       </Box>
+
+      <PlateCheckIn onCode={applyCode} />
 
       {scanning && <QrScanner onCode={applyCode} onCancel={() => setScanning(false)} />}
       {code && <PassCheckIn key={code} code={code} />}

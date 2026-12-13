@@ -25,6 +25,7 @@ import { AuthDialog } from '../auth/AuthDialog';
 import { useSession } from '../auth/useSession';
 import { PayDialog } from '../billing/PayDialog';
 import { PassDialog } from '../checkin/PassDialog';
+import { PlateScanButton } from '../ocr/PlateScanButton';
 import { MyPasses } from '../passes/MyPasses';
 import { countdown, rupees, slotLabel, startsIn } from '../format';
 import { useNow } from '../hooks/useNow';
@@ -100,6 +101,17 @@ export default function ReservationsPage() {
               startAdornment: (
                 <InputAdornment position="start">
                   <SearchIcon fontSize="small" />
+                </InputAdornment>
+              ),
+              endAdornment: (
+                <InputAdornment position="end">
+                  <PlateScanButton
+                    onPlate={(scanned) => {
+                      setInput(scanned);
+                      setInputError(null);
+                      setParams({ plate: scanned });
+                    }}
+                  />
                 </InputAdornment>
               ),
             },

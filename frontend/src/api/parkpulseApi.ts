@@ -322,6 +322,7 @@ export const {
   useGetHourlyQuery,
   useGetForecastQuery,
   useGetReservationsQuery,
+  useLazyGetReservationsQuery,
   useGetSpaceSlotsQuery,
   useReserveMutation,
   useCancelReservationMutation,

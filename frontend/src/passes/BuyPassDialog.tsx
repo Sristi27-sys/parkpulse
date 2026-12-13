@@ -6,6 +6,7 @@ import {
   DialogContent,
   DialogTitle,
   FormControlLabel,
+  InputAdornment,
   MenuItem,
   Radio,
   RadioGroup,
@@ -22,6 +23,7 @@ import { METHODS } from '../billing/methods';
 import { garageDate } from '../demo/time';
 import { rupees } from '../format';
 import { useGarage } from '../garage/useGarage';
+import { PlateScanButton } from '../ocr/PlateScanButton';
 import { readPlate } from '../reservations/plateStorage';
 import { PLATE_PATTERN } from '../reservations/validation';
 
@@ -89,6 +91,15 @@ function BuyPassForm({ onClose, onBought }: Omit<BuyPassDialogProps, 'open'>) {
             onChange={(e) => setPlate(e.target.value.toUpperCase())}
             error={Boolean(plateError)}
             helperText={plateError}
+            slotProps={{
+              input: {
+                endAdornment: (
+                  <InputAdornment position="end">
+                    <PlateScanButton onPlate={setPlate} />
+                  </InputAdornment>
+                ),
+              },
+            }}
           />
           <RadioGroup
             row

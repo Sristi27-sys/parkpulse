@@ -292,6 +292,14 @@ Migrations live in `backend/src/main/resources/db/migration`:
 - `V13__monthly_passes.sql` adds monthly passes (one per garage, plate and month) and each garage's
   pass price, and allows PASS as a booking's payment method.
 
+**Number-plate scan:** the camera frame inside the on-screen guide box (or a photo) is turned grey
+and split into ink and background with Otsu's threshold, inverted when the text is light (green EV
+and black plates), then read by Tesseract (LSTM, SIMD build) in a Web Worker, first as a single
+line and then as sparse text. `parsePlate` tries every stretch of the result against the standard
+(XX 00 XX 0000) and Bharat (00 BH 0000 XX) layouts, fixing letters and digits by position, and
+prefers a known state code, then the longest reading, then the fewest fixes. The worker, core and
+English model are copied into `ocr/` at build time (vite.config.ts), so no CDN is involved.
+
 **Monthly passes:** pricing a booking also looks up a pass for the car's normalised plate, the
 garage and the calendar month (garage time) the booking starts in. A covered booking costs nothing
 and is marked paid by PASS when it is made, so it never shows a Pay button. Takings count pass
