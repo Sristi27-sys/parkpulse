@@ -90,6 +90,10 @@ simulated: no money moves. Played at 1.2× speed.*
   response and error carries its trace id, which the app shows after a server error. A compose file
   adds Prometheus, Grafana (with a dashboard) and Jaeger locally. See
   [docs/monitoring.md](docs/monitoring.md).
+- **Several API copies, load tested:** one copy at a time runs the booking expiry job and the
+  simulator, chosen with a PostgreSQL advisory lock, and another takes over if it stops. A k6 load
+  test in CI runs two copies on one database, and 20 drivers racing for one space across them get
+  exactly one booking. See [docs/scaling.md](docs/scaling.md).
 - **Installable (PWA):** a web app manifest and service worker; the app opens offline in demo mode.
 - **Always-on demo:** if the API is asleep, the app runs the same logic in the browser and retries
   every 20 seconds.
@@ -135,6 +139,8 @@ flowchart LR
 | Guide | What's in it |
 |---|---|
 | [Architecture](docs/architecture.md) | Diagrams of the deployment, the API's layers, the real-time event sequence, the double-booking race, demo-mode states and the data model |
+| [Monitoring](docs/monitoring.md) | Metrics, traces, the Grafana dashboard and the local Prometheus/Jaeger stack |
+| [Scaling](docs/scaling.md) | Running several API copies, which jobs run once, and the k6 load test |
 | [Deployment](docs/deployment.md) | Step by step for Neon, Render and GitHub Pages, the repository variables, and troubleshooting |
 | [Contributing](CONTRIBUTING.md) | Repository layout, running and testing locally (with or without Docker), conventions |
 | [Wiki](https://github.com/Sristi27-sys/parkpulse/wiki) | The same guides for browsing on GitHub |
@@ -259,7 +265,7 @@ STOMP endpoint `/ws` (native WebSocket): `/topic/levels/{levelId}/spaces` and `/
 ## Testing
 
 ```bash
-cd backend && ./mvnw verify     # 206 tests: unit + @WebMvcTest, then integration tests on PostgreSQL
+cd backend && ./mvnw verify     # 212 tests: unit + @WebMvcTest, then integration tests on PostgreSQL
 cd frontend && npm test          # 151 tests (Vitest + Testing Library)
 cd frontend && npm run test:e2e  # Playwright in Chromium, against a demo-mode build (first: npx playwright install chromium)
 ```
@@ -276,12 +282,16 @@ cd frontend && npm run test:e2e  # Playwright in Chromium, against a demo-mode b
     own alerts;
   - sign-up, ownership and the admin role; rate limiting;
   - booking ahead, moving a booking whose space is taken, checkout, check-in and the admin API;
-  - CORS for REST, health and WebSocket.
+  - CORS for REST, health and WebSocket;
+  - two copies competing for the scheduled jobs, and one taking over from the other.
   
   Without Docker, set `PARKPULSE_TEST_DB_URL` to an empty PostgreSQL 16 database to run them.
 - **Frontend:** cache patching, the connection reducer and health timeout, the demo simulator and
   backend, reserve-dialog validation, a Konva render test with mock data, the demo-mode fallback,
   sign-in, checkout, passes, alerts, garages, the admin page, the forecast and EV sessions.
+- **Load (k6, `.github/workflows/loadtest.yml`):** two API copies on one database under browsing
+  and booking traffic, a 20-driver race for one space across both copies, and failover of the
+  scheduled jobs. See [docs/scaling.md](docs/scaling.md).
 - **End to end (Playwright, in CI before every deploy):** reserve, pay and check in with the pass;
   switch garage and see its chargers; the forecast; watching a space; the manifest and service
   worker.

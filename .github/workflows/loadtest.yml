@@ -1,0 +1,113 @@
+name: Load test
+
+# Two API copies share one PostgreSQL; k6 spreads browsing and booking traffic over both, and 20
+# drivers race for one space across them. Then the copy running the scheduled jobs is stopped and
+# the other must take over. Runs when the load test changes, and on demand.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'loadtest/**'
+      - '.github/workflows/loadtest.yml'
+  workflow_dispatch:
+    inputs:
+      duration:
+        description: 'How long the steady part of the test runs (k6 duration, e.g. 60s or 5m)'
+        default: '60s'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: loadtest-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  load:
+    name: Two API copies under load
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: parkpulse
+          POSTGRES_USER: parkpulse
+          POSTGRES_PASSWORD: parkpulse
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U parkpulse"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/parkpulse
+      APP_RATE_LIMIT_ENABLED: 'false' # every k6 request comes from one address
+      APP_SIMULATOR_ENABLED: 'false' # keeps the race's space free until the race
+      APP_CLUSTER_LEADER_CHECK_MS: '2000'
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Build the API
+        working-directory: backend
+        run: ./mvnw -B -ntp -DskipTests package && cp target/parkpulse-api.jar ../api.jar
+
+      # Both copies need the same JWT_SECRET, or a sign-in on one is rejected by the other.
+      - name: Start two API copies
+        run: |
+          secret=$(openssl rand -base64 48)
+          echo "::add-mask::$secret"
+          start() {
+            JWT_SECRET="$secret" PORT=$1 nohup java -Xmx384m -jar api.jar > api-$1.log 2>&1 &
+            echo $! > api-$1.pid
+            for i in $(seq 1 90); do
+              if curl -fsS http://localhost:$1/api/actuator/health | grep -q '"UP"'; then
+                echo "Copy on $1 is UP after ~$((i * 2))s"; return 0
+              fi
+              sleep 2
+            done
+            echo "Copy on $1 did not start"; tail -80 api-$1.log; exit 1
+          }
+          start 8081 # runs the migrations first
+          start 8082
+
+      - uses: grafana/setup-k6-action@v1
+
+      - name: k6
+        env:
+          API_URLS: http://localhost:8081,http://localhost:8082
+          DURATION: ${{ inputs.duration || '60s' }}
+        run: k6 run --summary-export=k6-summary.json loadtest/parkpulse.js
+
+      - name: Exactly one copy runs the scheduled jobs, and the other takes over
+        run: |
+          leaders=$(grep -l "now runs the scheduled jobs" api-8081.log api-8082.log || true)
+          echo "Leader log: $leaders"
+          [ "$(echo "$leaders" | grep -c log)" = 1 ] || { echo "expected exactly one leader"; exit 1; }
+          leader_port=$(echo "$leaders" | grep -o '[0-9]\{4\}')
+          other_port=$([ "$leader_port" = 8081 ] && echo 8082 || echo 8081)
+          kill "$(cat api-$leader_port.pid)"
+          for i in $(seq 1 15); do
+            if grep -q "now runs the scheduled jobs" api-$other_port.log; then
+              echo "Copy on $other_port took over after ~${i}s"; exit 0
+            fi
+            sleep 1
+          done
+          echo "No copy took over"; tail -40 api-$other_port.log; exit 1
+
+      - name: Upload results and logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: load-test
+          path: |
+            k6-summary.json
+            api-*.log
+          retention-days: 7

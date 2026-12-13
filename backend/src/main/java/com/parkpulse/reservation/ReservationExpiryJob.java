@@ -1,5 +1,6 @@
 package com.parkpulse.reservation;
 
+import com.parkpulse.cluster.JobLeader;
 import java.time.Clock;
 import java.time.Instant;
 import org.slf4j.Logger;
@@ -11,7 +12,8 @@ import org.springframework.stereotype.Component;
  * Every few seconds: holds the spaces of scheduled bookings that are about to start (moving them if
  * their space is taken), warns drivers whose hold ends soon, then expires bookings past
  * {@code expires_at} and frees their spaces; signed-in drivers are notified of each step. One
- * transaction per reservation, so one failure does not hold up the rest.
+ * transaction per reservation, so one failure does not hold up the rest. With several API copies,
+ * only the {@link JobLeader} runs it, so a driver is warned once.
  */
 @Component
 public class ReservationExpiryJob {
@@ -21,15 +23,21 @@ public class ReservationExpiryJob {
     private final ReservationService reservations;
     private final ReservationAlerts alerts;
     private final Clock clock;
+    private final JobLeader leader;
 
-    public ReservationExpiryJob(ReservationService reservations, ReservationAlerts alerts, Clock clock) {
+    public ReservationExpiryJob(ReservationService reservations, ReservationAlerts alerts, Clock clock,
+            JobLeader leader) {
         this.reservations = reservations;
         this.alerts = alerts;
         this.clock = clock;
+        this.leader = leader;
     }
 
     @Scheduled(fixedDelayString = "${app.reservations.expiry-check-ms:15000}")
     public void run() {
+        if (!leader.isLeader()) {
+            return;
+        }
         holdDue();
         warnExpiring();
         expireDue();

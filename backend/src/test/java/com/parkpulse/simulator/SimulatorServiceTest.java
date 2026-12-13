@@ -1,5 +1,6 @@
 package com.parkpulse.simulator;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -7,15 +8,19 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.parkpulse.cluster.JobLeader;
 import com.parkpulse.config.AppProperties;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class SimulatorServiceTest {
 
     private final SimulatorEngine engine = mock(SimulatorEngine.class);
+    private final SimulatorSettingsStore store = mock(SimulatorSettingsStore.class);
+    private final JobLeader leader = mock(JobLeader.class);
 
     @Test
     void twoEventsPerSecondMeansTwoStepsPerSecondOfTicks() {
@@ -64,9 +69,41 @@ class SimulatorServiceTest {
         verify(engine, times(2)).step(any());
     }
 
+    @Test
+    void onlyTheLeaderTicks() {
+        SimulatorService service = service(true, 4.0);
+        when(leader.isLeader()).thenReturn(false);
+
+        tick(service, 8);
+
+        verify(engine, never()).step(any());
+    }
+
+    @Test
+    void followsTheSharedSettingsAnotherCopySaved() {
+        SimulatorService service = service(true, 4.0);
+        when(store.load()).thenReturn(Optional.of(new SimulatorSettings(false, 4.0)));
+
+        tick(service, 8);
+
+        verify(engine, never()).step(any());
+        assertThat(service.settings().enabled()).isFalse();
+    }
+
+    @Test
+    void anUpdateIsSavedForTheOtherCopies() {
+        SimulatorService service = service(true, 2.0);
+        SimulatorSettings paused = new SimulatorSettings(false, 2.0);
+
+        service.update(paused);
+
+        verify(store).save(paused);
+    }
+
     private SimulatorService service(boolean enabled, double rate) {
         AppProperties properties = new AppProperties(null, null, new AppProperties.Simulator(enabled, rate), null, null);
-        return new SimulatorService(engine, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), properties);
+        when(leader.isLeader()).thenReturn(true);
+        return new SimulatorService(engine, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), properties, store, leader);
     }
 
     private static void tick(SimulatorService service, int times) {

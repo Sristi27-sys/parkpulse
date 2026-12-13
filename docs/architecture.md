@@ -291,6 +291,12 @@ Migrations live in `backend/src/main/resources/db/migration`:
   simulator, in the same transaction as the change.
 - `V13__monthly_passes.sql` adds monthly passes (one per garage, plate and month) and each garage's
   pass price, and allows PASS as a booking's payment method.
+- `V14__simulator_settings.sql` adds one shared row of simulator settings, so an admin change on
+  any API copy reaches the copy that runs the simulator.
+
+**Several API copies:** `JobLeader` holds a PostgreSQL advisory lock on its own connection, and
+only the copy holding it runs the reservation expiry job and the simulator. Another copy takes
+over at its next check if the leader stops. See [scaling.md](scaling.md).
 
 **Number-plate scan:** the camera frame inside the on-screen guide box (or a photo) is turned grey
 and split into ink and background with Otsu's threshold, inverted when the text is light (green EV
