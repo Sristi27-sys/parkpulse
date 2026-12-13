@@ -33,7 +33,8 @@ management:
     web:
       base-path: /api/actuator
       exposure:
-        include: health,info
+        # metrics and prometheus need an admin token or the metrics password (SecurityConfig).
+        include: health,info,metrics,prometheus
       # Actuator endpoints have their own CORS settings (the MVC /api/** mapping does not apply).
       # The frontend probes /api/actuator/health from the browser to choose live or demo mode.
       cors:
@@ -43,6 +44,18 @@ management:
     health:
       probes:
         enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      # Histogram buckets, so Prometheus can work out latency percentiles across instances.
+      percentiles-histogram:
+        http.server.requests: true
+  # Traces: every request gets a trace id (in logs, the X-Trace-Id header and error bodies). Spans are
+  # exported only when MANAGEMENT_OTLP_TRACING_ENDPOINT is set, e.g. http://localhost:4318/v1/traces.
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLE_RATE:0.1}
 
 springdoc:
   api-docs:
@@ -52,6 +65,9 @@ springdoc:
   packages-to-scan: com.parkpulse
 
 app:
+  metrics:
+    # HTTP Basic password for a Prometheus scraper (user "metrics"); empty: only an admin token reads metrics.
+    password: ${METRICS_PASSWORD:}
   cors:
     # Override with APP_CORS_ALLOWED_ORIGINS (comma-separated). Applies to REST and the /ws STOMP endpoint.
     allowed-origins: http://localhost:5173,https://sristi27-sys.github.io

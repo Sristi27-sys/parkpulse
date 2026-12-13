@@ -1,5 +1,7 @@
 package com.parkpulse.reservation;
 
+import com.parkpulse.monitoring.ParkPulseMetrics;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -53,7 +55,8 @@ class ReservationServiceTest {
     private final RateRepository rates = mock(RateRepository.class);
     private final DemandPricingService demand = mock(DemandPricingService.class);
     private final ReservationService service =
-            new ReservationService(reservations, spaces, recorder, rates, demand, Clock.fixed(NOW, ZoneOffset.UTC),
+            new ReservationService(reservations, spaces, recorder, rates, demand,
+                    new ParkPulseMetrics(new SimpleMeterRegistry()), Clock.fixed(NOW, ZoneOffset.UTC),
                     new AppProperties(null, null, null, null, null));
 
     @BeforeEach

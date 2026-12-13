@@ -304,4 +304,6 @@ export interface ProblemDetail {
   status: number;
   detail?: string;
   errors?: { field: string; message: string }[];
+  /** The request's trace id, for finding its logs and spans. */
+  traceId?: string;
 }

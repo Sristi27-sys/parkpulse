@@ -1,5 +1,6 @@
 package com.parkpulse.reservation;
 
+import com.parkpulse.monitoring.ParkPulseMetrics;
 import com.parkpulse.account.Caller;
 import com.parkpulse.billing.DemandPricingService;
 import com.parkpulse.billing.DemandPricingService.Demand;
@@ -64,14 +65,16 @@ public class ReservationService {
     private final SpaceStatusRecorder recorder;
     private final RateRepository rates;
     private final DemandPricingService demand;
+    private final ParkPulseMetrics metrics;
     private final Clock clock;
     private final DateTimeFormatter slotFormat;
     private final DateTimeFormatter receiptDate;
 
     public ReservationService(ReservationRepository reservations, SpaceRepository spaces,
-            SpaceStatusRecorder recorder, RateRepository rates, DemandPricingService demand, Clock clock,
-            AppProperties properties) {
+            SpaceStatusRecorder recorder, RateRepository rates, DemandPricingService demand, ParkPulseMetrics metrics,
+            Clock clock, AppProperties properties) {
         this.reservations = reservations;
+        this.metrics = metrics;
         this.demand = demand;
         this.spaces = spaces;
         this.recorder = recorder;
@@ -111,8 +114,11 @@ public class ReservationService {
                 expiresAt,
                 caller == null ? null : caller.userId(),
                 holdNow ? ReservationStatus.ACTIVE : ReservationStatus.SCHEDULED);
-        reservation.setPrice(priceOf(space, startsAt, request.minutes()).amountPaise());
-        return ReservationResponse.from(reservations.saveAndFlush(reservation));
+        Quote price = priceOf(space, startsAt, request.minutes());
+        reservation.setPrice(price.amountPaise());
+        ReservationResponse saved = ReservationResponse.from(reservations.saveAndFlush(reservation));
+        metrics.booked(space.getLevel().getGarage().getId(), !holdNow, price.demandTier());
+        return saved;
     }
 
     @Transactional(readOnly = true)
@@ -231,6 +237,7 @@ public class ReservationService {
         Instant now = clock.instant();
         String receipt = "PP-" + receiptDate.format(now) + "-" + String.format("%06d", reservation.getId());
         reservation.pay(method, now, receipt);
+        metrics.paid(reservation.getSpace().getLevel().getGarage().getId(), method, reservation.getAmountPaise());
         return ReservationResponse.from(reservation);
     }
 

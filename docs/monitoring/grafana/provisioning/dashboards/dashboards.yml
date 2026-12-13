@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: ParkPulse
+    folder: ParkPulse
+    type: file
+    options:
+      path: /var/lib/grafana/dashboards

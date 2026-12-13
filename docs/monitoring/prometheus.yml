@@ -1,0 +1,12 @@
+# Scrapes the API in the local monitoring stack (docker-compose.monitoring.yml).
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: parkpulse-api
+    metrics_path: /api/actuator/prometheus
+    basic_auth:
+      username: metrics
+      password: local-metrics # METRICS_PASSWORD of the backend service
+    static_configs:
+      - targets: ['backend:8080']

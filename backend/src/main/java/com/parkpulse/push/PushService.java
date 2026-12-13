@@ -1,5 +1,8 @@
 package com.parkpulse.push;
 
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
+import java.util.Locale;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.parkpulse.common.FieldValidationException;
@@ -49,8 +52,11 @@ public class PushService {
     private final HttpClient http;
     private final ExecutorService deliveries = Executors.newVirtualThreadPerTaskExecutor();
 
+    private final ObservationRegistry observations;
+
     public PushService(PushProperties properties, PushSubscriptions subscriptions, VapidKeys vapid,
-            ObjectMapper json, Clock clock) {
+            ObjectMapper json, Clock clock, ObservationRegistry observations) {
+        this.observations = observations;
         this.properties = properties;
         this.subscriptions = subscriptions;
         this.vapid = vapid;
@@ -77,7 +83,7 @@ public class PushService {
         PushMessage hello = new PushMessage("HELLO", "Alerts are on",
                 "ParkPulse will tell you here when a hold starts, ends soon, expires or moves.", null, false,
                 Duration.ofMinutes(10));
-        deliveries.submit(() -> deliver(saved, hello));
+        submit(saved, hello);
     }
 
     public void unsubscribe(long userId, String endpoint) {
@@ -90,11 +96,27 @@ public class PushService {
             return;
         }
         for (PushSubscriptions.Stored subscription : subscriptions.forUser(userId)) {
-            deliveries.submit(() -> deliver(subscription, message));
+            submit(subscription, message);
         }
     }
 
-    private void deliver(PushSubscriptions.Stored subscription, PushMessage message) {
+    /**
+     * Delivers on a virtual thread, observed as {@code parkpulse.push.delivery} (a timer by kind and
+     * outcome, and a span that is a child of the request that caused it).
+     */
+    private void submit(PushSubscriptions.Stored subscription, PushMessage message) {
+        Observation parent = observations.getCurrentObservation();
+        deliveries.submit(() -> {
+            Observation observation = Observation.createNotStarted("parkpulse.push.delivery", observations)
+                    .parentObservation(parent)
+                    .contextualName("push " + message.kind().toLowerCase(Locale.ROOT))
+                    .lowCardinalityKeyValue("kind", message.kind());
+            observation.observe(() -> observation.lowCardinalityKeyValue("outcome", deliver(subscription, message)));
+        });
+    }
+
+    /** Returns the outcome: delivered, gone (subscription removed), rejected or failed. */
+    private String deliver(PushSubscriptions.Stored subscription, PushMessage message) {
         URI endpoint = URI.create(subscription.endpoint());
         try {
             byte[] body = WebPushCrypto.encrypt(payload(message),
@@ -117,14 +139,19 @@ public class PushService {
             if (status == 404 || status == 410) {
                 subscriptions.delete(subscription.id());
                 log.debug("Push subscription {} is gone ({}); removed it", subscription.id(), status);
+                return "gone";
             } else if (status >= 300) {
                 log.warn("Push service {} answered {} for subscription {}", endpoint.getHost(), status,
                         subscription.id());
+                return "rejected";
             }
+            return "delivered";
         } catch (IOException | RuntimeException ex) {
             log.warn("Could not deliver a push to {}: {}", endpoint.getHost(), ex.toString());
+            return "failed";
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
+            return "failed";
         }
     }
 

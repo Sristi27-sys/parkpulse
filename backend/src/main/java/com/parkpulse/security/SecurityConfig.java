@@ -1,5 +1,8 @@
 package com.parkpulse.security;
 
+import com.parkpulse.monitoring.MetricsAccess;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.annotation.Order;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import com.parkpulse.account.TokenService;
@@ -45,7 +48,31 @@ public class SecurityConfig {
     private static final Logger log = LoggerFactory.getLogger(SecurityConfig.class);
     private static final int MIN_SECRET_BYTES = 32;
 
+    /**
+     * Metrics for a Prometheus scraper (HTTP Basic, user {@code metrics}, password METRICS_PASSWORD)
+     * or an admin token. Checked before the main chain, which would otherwise let anyone in.
+     */
     @Bean
+    @Order(1)
+    SecurityFilterChain metricsSecurity(HttpSecurity http, JwtDecoder jwtDecoder, ProblemResponses problems,
+            @Value("${app.metrics.password:}") String metricsPassword) throws Exception {
+        http.securityMatcher("/api/actuator/prometheus", "/api/actuator/metrics", "/api/actuator/metrics/**")
+                .csrf(csrf -> csrf.disable())
+                .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .requestCache(cache -> cache.disable())
+                .authenticationProvider(new MetricsAccess(metricsPassword))
+                .httpBasic(basic -> basic.authenticationEntryPoint(problems))
+                .authorizeHttpRequests(auth -> auth.anyRequest().hasAnyRole("ADMIN", "METRICS"))
+                .oauth2ResourceServer(oauth -> oauth
+                        .jwt(jwt -> jwt.decoder(jwtDecoder).jwtAuthenticationConverter(rolesConverter()))
+                        .authenticationEntryPoint(problems)
+                        .accessDeniedHandler(problems))
+                .exceptionHandling(e -> e.authenticationEntryPoint(problems).accessDeniedHandler(problems));
+        return http.build();
+    }
+
+    @Bean
+    @Order(2)
     SecurityFilterChain apiSecurity(HttpSecurity http, JwtDecoder jwtDecoder, ProblemResponses problems,
             RateLimiter rateLimiter, AppProperties properties) throws Exception {
         http.csrf(csrf -> csrf.disable())

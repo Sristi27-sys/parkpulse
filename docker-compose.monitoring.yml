@@ -1,0 +1,39 @@
+# Adds Prometheus, Grafana and Jaeger to the local stack, and points the API at them:
+#   docker compose -f docker-compose.yml -f docker-compose.monitoring.yml up --build
+# Grafana http://localhost:3000 (dashboard "ParkPulse API"), Prometheus :9090, Jaeger UI :16686.
+services:
+  backend:
+    environment:
+      METRICS_PASSWORD: local-metrics
+      MANAGEMENT_OTLP_TRACING_ENDPOINT: http://jaeger:4318/v1/traces
+      TRACING_SAMPLE_RATE: '1.0'
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    container_name: parkpulse-prometheus
+    volumes:
+      - ./docs/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - '9090:9090'
+
+  jaeger:
+    image: jaegertracing/jaeger:2.9.0
+    container_name: parkpulse-jaeger
+    ports:
+      - '16686:16686' # UI
+      - '4318:4318' # OTLP over HTTP
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    container_name: parkpulse-grafana
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: 'true'
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    volumes:
+      - ./docs/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./docs/monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - '3000:3000'
+    depends_on:
+      - prometheus
+      - jaeger
