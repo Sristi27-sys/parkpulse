@@ -31,21 +31,29 @@ const FLOW = [
 const STACK: [string, string][] = [
   [
     'Frontend',
-    'React 19, TypeScript (strict), Vite, Redux Toolkit + RTK Query, Material UI, react-konva, Recharts',
+    'React 19, TypeScript (strict), Vite, Redux Toolkit + RTK Query, Material UI, react-konva, Recharts, Leaflet, React Router',
   ],
   [
     'Real-time',
-    'STOMP over native WebSocket (@stomp/stompjs) with heartbeats and reconnect backoff',
+    'STOMP over native WebSocket (@stomp/stompjs) with heartbeats and reconnect backoff; Web Push (VAPID) for alerts with the app closed',
+  ],
+  [
+    'In the browser',
+    'Tesseract.js number-plate scan, QR passes read with the BarcodeDetector API, an installable PWA with a service worker',
   ],
   [
     'Backend',
-    'Java 21, Spring Boot 3 (Web, WebSocket, Data JPA, Validation, Actuator), springdoc-openapi',
+    'Java 21, Spring Boot 3.5 (Web, WebSocket, Data JPA, Validation, Actuator, Security with JWT, Mail), springdoc-openapi',
   ],
-  ['Data', 'PostgreSQL 16 with Flyway migrations; optimistic locking via @Version'],
+  [
+    'Data',
+    'PostgreSQL 16 with Flyway migrations; optimistic locking via @Version, an exclusion constraint for bookings ahead, an advisory lock so one API copy runs the scheduled jobs',
+  ],
   ['Messaging', 'Spring Kafka behind a SpaceEventPublisher interface (profile "kafka")'],
+  ['Observability', 'Micrometer with Prometheus metrics, OpenTelemetry traces (OTLP export)'],
   [
     'Testing',
-    'JUnit 5, Mockito, Testcontainers, a 20-thread double-booking test; Vitest + Testing Library',
+    'JUnit 5, Mockito, Testcontainers, a 20-thread double-booking test; Vitest + Testing Library; Playwright with axe-core; Lighthouse CI; k6 load test',
   ],
   ['Delivery', 'Docker, GitHub Actions, GitHub Pages (frontend), Render (API), Neon (database)'],
 ];
