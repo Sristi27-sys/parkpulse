@@ -57,6 +57,11 @@
         </dependency>
         <!-- Accounts: BCrypt passwords and stateless HS256 JWTs (Nimbus, via the resource server). -->
         <dependency>
+            <!-- Email receipts over SMTP; off unless SPRING_MAIL_HOST and MAIL_FROM are set. -->
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-mail</artifactId>
+        </dependency>
+        <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-security</artifactId>
         </dependency>

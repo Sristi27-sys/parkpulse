@@ -19,6 +19,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.parkpulse.account.Caller;
 import com.parkpulse.billing.PaymentStatus;
+import com.parkpulse.mail.ReceiptMailer;
 import com.parkpulse.account.TokenService;
 import com.parkpulse.common.ConflictException;
 import com.parkpulse.common.ForbiddenException;
@@ -45,6 +46,9 @@ class ReservationControllerTest {
 
     @Autowired
     private MockMvc mvc;
+
+    @MockitoBean
+    private ReceiptMailer receiptMailer;
 
     @MockitoBean
     private ReservationService service;

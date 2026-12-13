@@ -90,6 +90,9 @@ simulated: no money moves. Played at 1.2× speed.*
   response and error carries its trace id, which the app shows after a server error. A compose file
   adds Prometheus, Grafana (with a dashboard) and Jaeger locally. See
   [docs/monitoring.md](docs/monitoring.md).
+- **Email receipts (optional):** with an SMTP server configured, signed-in drivers get each
+  booking receipt and monthly pass by email, sent after the payment commits so mail trouble
+  never touches a payment. Off by default; see [docs/deployment.md](docs/deployment.md).
 - **Several API copies, load tested:** one copy at a time runs the booking expiry job and the
   simulator, chosen with a PostgreSQL advisory lock, and another takes over if it stops. A k6 load
   test in CI runs two copies on one database, and 20 drivers racing for one space across them get
@@ -265,7 +268,7 @@ STOMP endpoint `/ws` (native WebSocket): `/topic/levels/{levelId}/spaces` and `/
 ## Testing
 
 ```bash
-cd backend && ./mvnw verify     # 212 tests: unit + @WebMvcTest, then integration tests on PostgreSQL
+cd backend && ./mvnw verify     # 215 tests: unit + @WebMvcTest, then integration tests on PostgreSQL
 cd frontend && npm test          # 151 tests (Vitest + Testing Library)
 cd frontend && npm run test:e2e  # Playwright in Chromium, against a demo-mode build (first: npx playwright install chromium)
 ```
@@ -283,7 +286,8 @@ cd frontend && npm run test:e2e  # Playwright in Chromium, against a demo-mode b
   - sign-up, ownership and the admin role; rate limiting;
   - booking ahead, moving a booking whose space is taken, checkout, check-in and the admin API;
   - CORS for REST, health and WebSocket;
-  - two copies competing for the scheduled jobs, and one taking over from the other.
+  - two copies competing for the scheduled jobs, and one taking over from the other;
+  - email receipts to signed-in drivers (with a stand-in mail server), and none for guests.
   
   Without Docker, set `PARKPULSE_TEST_DB_URL` to an empty PostgreSQL 16 database to run them.
 - **Frontend:** cache patching, the connection reducer and health timeout, the demo simulator and

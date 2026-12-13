@@ -2,6 +2,7 @@ package com.parkpulse.pass;
 
 import com.parkpulse.account.Caller;
 import com.parkpulse.billing.PaymentMethod;
+import com.parkpulse.mail.ReceiptMailer;
 import com.parkpulse.pass.PassService.PassPrice;
 import com.parkpulse.reservation.ReservationDtos;
 import io.swagger.v3.oas.annotations.Operation;
@@ -40,9 +41,11 @@ public class PassController {
     }
 
     private final PassService passes;
+    private final ReceiptMailer receiptMailer;
 
-    public PassController(PassService passes) {
+    public PassController(PassService passes, ReceiptMailer receiptMailer) {
         this.passes = passes;
+        this.receiptMailer = receiptMailer;
     }
 
     @GetMapping("/api/garages/{id}/pass-price")
@@ -63,8 +66,10 @@ public class PassController {
     @Operation(summary = "Buy a monthly pass (simulated checkout: no money moves)")
     @SecurityRequirement(name = "bearer")
     public MonthlyPass buy(@Valid @RequestBody BuyPassRequest request, @AuthenticationPrincipal Jwt jwt) {
-        return passes.buy(Caller.from(jwt).userId(), request.garageId(), request.plate(), request.month(),
-                request.method());
+        long userId = Caller.from(jwt).userId();
+        MonthlyPass pass = passes.buy(userId, request.garageId(), request.plate(), request.month(), request.method());
+        receiptMailer.passBought(pass, userId); // after the purchase has committed
+        return pass;
     }
 
     @PutMapping("/api/admin/garages/{id}/pass-price")

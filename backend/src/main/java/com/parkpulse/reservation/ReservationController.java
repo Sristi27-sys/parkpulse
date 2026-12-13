@@ -1,6 +1,7 @@
 package com.parkpulse.reservation;
 
 import com.parkpulse.account.Caller;
+import com.parkpulse.mail.ReceiptMailer;
 import com.parkpulse.reservation.ReservationDtos.BookingSlot;
 import com.parkpulse.reservation.ReservationDtos.CheckInRequest;
 import com.parkpulse.reservation.ReservationDtos.CreateReservationRequest;
@@ -36,9 +37,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class ReservationController {
 
     private final ReservationService reservationService;
+    private final ReceiptMailer receiptMailer;
 
-    public ReservationController(ReservationService reservationService) {
+    public ReservationController(ReservationService reservationService, ReceiptMailer receiptMailer) {
         this.reservationService = reservationService;
+        this.receiptMailer = receiptMailer;
     }
 
     @PostMapping
@@ -92,7 +95,10 @@ public class ReservationController {
     @ApiResponse(responseCode = "409", description = "Already paid, or cancelled / expired")
     public ReservationResponse pay(@PathVariable Long id, @Valid @RequestBody PayRequest request,
             @AuthenticationPrincipal Jwt jwt) {
-        return reservationService.pay(id, request.method(), Caller.from(jwt));
+        Caller caller = Caller.from(jwt);
+        ReservationResponse paid = reservationService.pay(id, request.method(), caller);
+        receiptMailer.bookingPaid(id, caller); // after the payment has committed
+        return paid;
     }
 
     @GetMapping("/{id}/receipt")

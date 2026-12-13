@@ -18,6 +18,13 @@ spring:
       hibernate.jdbc.time_zone: UTC
   flyway:
     locations: classpath:db/migration
+  # Only used when SPRING_MAIL_HOST is set (email receipts). JavaMail waits forever by default.
+  mail:
+    properties:
+      mail.smtp.starttls.enable: true
+      mail.smtp.connectiontimeout: 10000
+      mail.smtp.timeout: 10000
+      mail.smtp.writetimeout: 10000
   mvc:
     problemdetails:
       enabled: true
@@ -65,6 +72,13 @@ springdoc:
   packages-to-scan: com.parkpulse
 
 app:
+  mail:
+    # Email receipts: off unless this and an SMTP server (SPRING_MAIL_HOST, SPRING_MAIL_PORT,
+    # SPRING_MAIL_USERNAME, SPRING_MAIL_PASSWORD) are set. e.g. "ParkPulse <receipts@example.com>".
+    from: ${MAIL_FROM:}
+  cluster:
+    # How often each API copy checks which copy runs the scheduled jobs (see docs/scaling.md).
+    leader-check-ms: 10000
   metrics:
     # HTTP Basic password for a Prometheus scraper (user "metrics"); empty: only an admin token reads metrics.
     password: ${METRICS_PASSWORD:}

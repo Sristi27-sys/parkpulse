@@ -30,3 +30,14 @@ services:
         sync: false
       - key: ADMIN_PASSWORD
         sync: false
+      # Optional email receipts (docs/deployment.md): all five, or none for receipts on screen only.
+      - key: MAIL_FROM # e.g. ParkPulse <receipts@example.com>
+        sync: false
+      - key: SPRING_MAIL_HOST
+        sync: false
+      - key: SPRING_MAIL_PORT
+        sync: false
+      - key: SPRING_MAIL_USERNAME
+        sync: false
+      - key: SPRING_MAIL_PASSWORD
+        sync: false
