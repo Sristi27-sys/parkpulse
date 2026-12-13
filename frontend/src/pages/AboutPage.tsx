@@ -15,6 +15,7 @@ import {
   Typography,
 } from '@mui/material';
 import { REPO_URL, SWAGGER_URL } from '../config';
+import { NEXT_STEPS } from './nextSteps';
 
 const FLOW = [
   { title: 'Sensors', detail: 'Simulator: arrivals & departures, rush-hour weighted' },
@@ -147,6 +148,21 @@ export default function AboutPage() {
               </TableBody>
             </Table>
           </TableContainer>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent>
+          <Typography variant="h2" gutterBottom>
+            What I'd do next
+          </Typography>
+          <Box component="ul" sx={{ m: 0, pl: 2.5 }}>
+            {NEXT_STEPS.map((step) => (
+              <Typography key={step} component="li" variant="body2" sx={{ py: 0.25 }}>
+                {step}
+              </Typography>
+            ))}
+          </Box>
         </CardContent>
       </Card>
 
