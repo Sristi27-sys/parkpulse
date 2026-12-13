@@ -1,5 +1,7 @@
 package com.parkpulse.admin;
 
+import com.parkpulse.account.Caller;
+import com.parkpulse.admin.AdminActivityLog.Action;
 import com.parkpulse.admin.AdminDtos.DayTakings;
 import com.parkpulse.admin.AdminDtos.GarageStats;
 import com.parkpulse.admin.AdminDtos.MonthTakings;
@@ -9,23 +11,29 @@ import com.parkpulse.billing.DemandPricing;
 import com.parkpulse.billing.DemandPricingRepository;
 import com.parkpulse.billing.DemandPricingService;
 import com.parkpulse.billing.DemandPricingService.Demand;
+import com.parkpulse.billing.Pricing;
 import com.parkpulse.billing.RateRepository;
 import com.parkpulse.billing.RateRepository.Rate;
 import com.parkpulse.common.FieldValidationException;
 import com.parkpulse.common.NotFoundException;
 import com.parkpulse.config.AppProperties;
 import com.parkpulse.garage.GarageRepository;
+import com.parkpulse.garage.SpaceType;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
-import java.util.HashMap;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.function.ToIntFunction;
+import org.springframework.lang.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,12 +46,15 @@ public class AdminService {
     private final RateRepository rates;
     private final DemandPricingRepository demandRules;
     private final DemandPricingService demand;
+    private final AdminActivityLog activity;
     private final JdbcClient jdbc;
     private final Clock clock;
     private final ZoneId zone;
 
     public AdminService(GarageRepository garages, RateRepository rates, DemandPricingRepository demandRules,
-            DemandPricingService demand, JdbcClient jdbc, Clock clock, AppProperties properties) {
+            DemandPricingService demand, AdminActivityLog activity, JdbcClient jdbc, Clock clock,
+            AppProperties properties) {
+        this.activity = activity;
         this.demandRules = demandRules;
         this.demand = demand;
         this.garages = garages;
@@ -118,6 +129,63 @@ public class AdminService {
                 days);
     }
 
+    /** A month's paid bookings as CSV, one row each (no driver details), for the accounts. */
+    @Transactional(readOnly = true)
+    public TakingsCsv takingsCsv(Long garageId, String month) {
+        checkGarage(garageId);
+        YearMonth wanted = parseMonth(month, YearMonth.now(clock.withZone(zone)));
+        Instant from = wanted.atDay(1).atStartOfDay(zone).toInstant();
+        Instant to = wanted.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant();
+        DateTimeFormatter local = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(zone);
+        StringBuilder csv = new StringBuilder(
+                "receipt_number,paid_at,space,space_type,starts_at,minutes,amount_inr,gst_inr,method\r\n");
+        jdbc.sql("""
+                        select r.receipt_number, r.paid_at, s.code, s.type, r.starts_at,
+                               extract(epoch from (r.expires_at - r.starts_at))::int / 60, r.amount_paise,
+                               r.payment_method
+                        from reservation r
+                        join space s on s.id = r.space_id
+                        join level l on l.id = s.level_id
+                        where l.garage_id = :garageId
+                          and r.payment_status = 'PAID'
+                          and r.paid_at >= :from and r.paid_at < :to
+                        order by r.paid_at, r.id""")
+                .param("garageId", garageId)
+                .param("from", Timestamp.from(from))
+                .param("to", Timestamp.from(to))
+                .query((rs, n) -> {
+                    int amount = rs.getInt(7);
+                    return String.join(",", csvField(rs.getString(1)),
+                            local.format(rs.getTimestamp(2).toInstant()), csvField(rs.getString(3)), rs.getString(4),
+                            local.format(rs.getTimestamp(5).toInstant()), String.valueOf(rs.getInt(6)),
+                            decimal(amount), decimal(Pricing.gstIn(amount)), rs.getString(8));
+                })
+                .list()
+                .forEach(row -> csv.append(row).append("\r\n"));
+        return new TakingsCsv("parkpulse-garage-" + garageId + "-" + wanted + ".csv", csv.toString());
+    }
+
+    public record TakingsCsv(String filename, String body) {
+    }
+
+    /** Quotes a field if it needs it, and defuses a leading formula character for spreadsheets. */
+    static String csvField(@Nullable String value) {
+        if (value == null) {
+            return "";
+        }
+        String safe = !value.isEmpty() && "=+-@".indexOf(value.charAt(0)) >= 0 ? "'" + value : value;
+        boolean quote = safe.chars().anyMatch(c -> c == ',' || c == '"' || c == '\r' || c == '\n');
+        return quote ? '"' + safe.replace("\"", "\"\"") + '"' : safe;
+    }
+
+    private static String decimal(int paise) {
+        return String.format("%d.%02d", paise / 100, paise % 100);
+    }
+
+    private static String rupees(int paise) {
+        return paise % 100 == 0 ? "₹" + paise / 100 : "₹" + decimal(paise);
+    }
+
     private static YearMonth parseMonth(String month, YearMonth thisMonth) {
         if (month == null || month.isBlank()) {
             return thisMonth;
@@ -136,7 +204,7 @@ public class AdminService {
 
     /** New bookings use the new rates; existing bookings keep the price they were quoted. */
     @Transactional
-    public List<Rate> updateRates(Long garageId, List<RateUpdate> updates) {
+    public List<Rate> updateRates(Long garageId, List<RateUpdate> updates, @Nullable Caller caller) {
         checkGarage(garageId);
         if (updates.isEmpty()) {
             throw new FieldValidationException("rates", "must not be empty");
@@ -144,7 +212,20 @@ public class AdminService {
         if (new HashSet<>(updates.stream().map(RateUpdate::spaceType).toList()).size() != updates.size()) {
             throw new FieldValidationException("rates", "must list each kind of space once");
         }
+        Map<SpaceType, Integer> before = new HashMap<>();
+        rates.forGarage(garageId).forEach(r -> before.put(r.spaceType(), r.paisePerHour()));
         updates.forEach(u -> rates.upsert(garageId, u.spaceType(), u.paisePerHour()));
+        List<String> changes = new ArrayList<>();
+        for (RateUpdate u : updates) {
+            Integer old = before.get(u.spaceType());
+            if (old == null || old != u.paisePerHour()) {
+                changes.add(typeName(u.spaceType()) + " " + (old == null ? "" : rupees(old) + " → ")
+                        + rupees(u.paisePerHour()) + " an hour");
+            }
+        }
+        if (!changes.isEmpty()) {
+            activity.record(caller, garageId, Action.RATES, "Rates: " + String.join(", ", changes));
+        }
         return rates.forGarage(garageId);
     }
 
@@ -155,13 +236,53 @@ public class AdminService {
         return new DemandPricingStatus(demand.rule(garageId), now.percent(), now.adjustment());
     }
 
-    public DemandPricingStatus updateDemandPricing(Long garageId, DemandPricing rule) {
+    @Transactional
+    public DemandPricingStatus updateDemandPricing(Long garageId, DemandPricing rule, @Nullable Caller caller) {
         checkGarage(garageId);
         rule.problems().stream().findFirst().ifPresent(p -> {
             throw new FieldValidationException(p.field(), p.message());
         });
+        DemandPricing before = demand.rule(garageId);
         demandRules.save(garageId, rule);
+        String changes = demandChanges(before, rule);
+        if (!changes.isEmpty()) {
+            activity.record(caller, garageId, Action.DEMAND_PRICING, "Demand pricing: " + changes);
+        }
         return demandPricing(garageId);
+    }
+
+    /** "turned off" or "busy surcharge 20% → 25%, ..." ; empty when nothing changed. */
+    static String demandChanges(DemandPricing before, DemandPricing after) {
+        if (before.enabled() != after.enabled() && !after.enabled()) {
+            return "turned off";
+        }
+        List<String> changes = new ArrayList<>();
+        if (before.enabled() != after.enabled()) {
+            changes.add("turned on");
+        }
+        record Field(String name, ToIntFunction<DemandPricing> value) {
+        }
+        for (Field f : List.of(new Field("quiet below", DemandPricing::quietBelow),
+                new Field("quiet discount", DemandPricing::quietDiscount),
+                new Field("busy from", DemandPricing::busyFrom),
+                new Field("busy surcharge", DemandPricing::busySurcharge),
+                new Field("nearly full from", DemandPricing::fullFrom),
+                new Field("nearly full surcharge", DemandPricing::fullSurcharge))) {
+            int was = f.value().applyAsInt(before);
+            int now = f.value().applyAsInt(after);
+            if (was != now) {
+                changes.add(f.name() + " " + was + "% → " + now + "%");
+            }
+        }
+        return String.join(", ", changes);
+    }
+
+    private static String typeName(SpaceType type) {
+        return switch (type) {
+            case STANDARD -> "Standard";
+            case EV -> "EV charging";
+            case ACCESSIBLE -> "Accessible";
+        };
     }
 
     private void checkGarage(Long garageId) {

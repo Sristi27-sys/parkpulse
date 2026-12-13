@@ -51,6 +51,9 @@ public class AnalyticsService {
     private record History(LocalDate today, List<List<Double>> days) {
     }
 
+    /** Busiest-hours grids per garage and number of weeks, kept until midnight like the history. */
+    private final Map<String, BusyHoursResponse> busyHours = new ConcurrentHashMap<>();
+
     public AnalyticsService(GarageRepository garages, LevelRepository levels, SpaceRepository spaces,
             OccupancyEventRepository events, Clock clock, AppProperties properties) {
         this.garages = garages;
@@ -100,6 +103,50 @@ public class AnalyticsService {
                 HourlyOccupancyCalculator.hourly(date, zone, now, allSpaces, allOccupied, allChanges));
 
         return new HourlyOccupancyResponse(garageId, date, zone.getId(), overall, List.copyOf(perLevel));
+    }
+
+    /**
+     * Average occupancy by day of the week and hour over the past {@code weeks} whole weeks, from the
+     * days that have sensor data (so a garage that is new does not look empty).
+     */
+    public BusyHoursResponse busyHours(Long garageId, int weeks) {
+        if (!garages.existsById(garageId)) {
+            throw new NotFoundException("Garage", garageId);
+        }
+        LocalDate today = today();
+        String key = garageId + "/" + weeks + "/" + today;
+        BusyHoursResponse cached = busyHours.get(key);
+        if (cached != null) {
+            return cached;
+        }
+        LocalDate first = today.minusDays(weeks * 7L);
+        List<LocalDate> days = events.daysWithEvents(garageId, first.atStartOfDay(zone).toInstant(),
+                        today.atStartOfDay(zone).toInstant(), zone.getId()).stream()
+                .map(LocalDate::parse)
+                .toList();
+        double[][] sum = new double[7][24];
+        int[][] count = new int[7][24];
+        for (LocalDate day : days) {
+            int dow = day.getDayOfWeek().getValue() - 1;
+            for (HourPoint p : hourly(garageId, day).overall().hours()) {
+                if (p.occupancyPercent() != null) {
+                    sum[dow][p.hour()] += p.occupancyPercent();
+                    count[dow][p.hour()]++;
+                }
+            }
+        }
+        List<BusyHoursResponse.Cell> cells = new ArrayList<>();
+        for (int dow = 0; dow < 7; dow++) {
+            for (int hour = 0; hour < 24; hour++) {
+                Double percent = count[dow][hour] == 0 ? null
+                        : Math.round(sum[dow][hour] / count[dow][hour] * 10) / 10.0;
+                cells.add(new BusyHoursResponse.Cell(dow + 1, hour, percent));
+            }
+        }
+        BusyHoursResponse result = new BusyHoursResponse(garageId, zone.getId(), weeks, days.size(), List.copyOf(cells));
+        busyHours.keySet().removeIf(k -> !k.endsWith("/" + today));
+        busyHours.put(key, result);
+        return result;
     }
 
     public ForecastResponse forecast(Long garageId, int hours) {

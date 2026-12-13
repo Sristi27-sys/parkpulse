@@ -1,4 +1,7 @@
 import type {
+  AdminAction,
+  AdminActivity,
+  BusyHours,
   AppNotification,
   AuthResponse,
   BookingSlot,
@@ -27,6 +30,7 @@ import type {
   StatusCounts,
   User,
 } from '../api/types';
+import { demandChanges, rateChanges, simulatorChange } from '../admin/activityText';
 import { validateRegistration } from '../auth/validation';
 import { adjust, DEFAULT_DEMAND_PRICING, demandAt, demandProblems } from '../billing/demand';
 import { amountFor, GST_PERCENT, gstIn } from '../billing/pricing';
@@ -70,6 +74,7 @@ export class DemoBackend {
   /** Paid reservations: how and when (the Reservation itself carries status and number). */
   private readonly payments = new Map<number, { method: PaymentMethod; paidAt: string }>();
   private readonly demandRules = new Map<number, DemandPricing>();
+  private readonly activity: AdminActivity[] = [];
   private readonly spaces = new Map<number, Space>();
   private reservations: Reservation[] = [];
   private nextReservationId = 1;
@@ -511,6 +516,93 @@ export class DemoBackend {
     });
   }
 
+  /** As the API's CSV: the month's paid bookings, no driver details. */
+  adminTakingsCsv(garageId: number, month?: string): DemoResult<string> {
+    const takings = this.adminTakings(garageId, month);
+    if ('error' in takings) return takings;
+    const wanted = takings.data.month;
+    const levels = new Set(this.levelList.filter((l) => l.garageId === garageId).map((l) => l.id));
+    const rows = this.reservations
+      .flatMap((r) => {
+        const payment = this.payments.get(r.id);
+        if (!levels.has(r.levelId) || r.paymentStatus !== 'PAID' || !payment) return [];
+        if (!garageDate(new Date(payment.paidAt)).startsWith(wanted)) return [];
+        return [{ r, payment }];
+      })
+      .sort((a, b) => a.payment.paidAt.localeCompare(b.payment.paidAt) || a.r.id - b.r.id)
+      .map(({ r, payment }) =>
+        [
+          r.receiptNumber ?? '',
+          localMinute(payment.paidAt),
+          r.spaceCode,
+          this.spaces.get(r.spaceId)?.type ?? '',
+          localMinute(r.startsAt),
+          String(Math.round((Date.parse(r.expiresAt) - Date.parse(r.startsAt)) / 60_000)),
+          (r.amountPaise / 100).toFixed(2),
+          (gstIn(r.amountPaise) / 100).toFixed(2),
+          payment.method,
+        ].join(','),
+      );
+    const header =
+      'receipt_number,paid_at,space,space_type,starts_at,minutes,amount_inr,gst_inr,method';
+    return ok([header, ...rows].map((line) => `${line}\r\n`).join(''));
+  }
+
+  /** As the API: average occupancy by weekday and hour over the past weeks of demo history. */
+  adminBusyHours(garageId: number, weeks: number): DemoResult<BusyHours> {
+    if (!this.garageList.some((g) => g.id === garageId)) return notFound('Garage', garageId);
+    if (!Number.isInteger(weeks) || weeks < 1 || weeks > 8) {
+      return fail({
+        status: 400,
+        title: 'Validation failed',
+        errors: [{ field: 'weeks', message: 'must be between 1 and 8' }],
+      });
+    }
+    const now = this.now();
+    const today = garageDate(now);
+    const levels = this.levelList.filter((l) => l.garageId === garageId);
+    const sum = Array.from({ length: 7 }, () => new Array<number>(24).fill(0));
+    const count = Array.from({ length: 7 }, () => new Array<number>(24).fill(0));
+    for (let d = 1; d <= weeks * 7; d++) {
+      const date = shiftDate(today, -d);
+      // getUTCDay of the calendar date: 0 is Sunday; the API counts Monday as 1.
+      const dow = (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7;
+      demoHourly(garageId, levels, date, now).overall.hours.forEach((h) => {
+        if (h.occupancyPercent === null) return;
+        sum[dow]![h.hour]! += h.occupancyPercent;
+        count[dow]![h.hour]! += 1;
+      });
+    }
+    const cells = sum.flatMap((hours, dow) =>
+      hours.map((total, hour) => {
+        const n = count[dow]![hour]!;
+        return {
+          dayOfWeek: dow + 1,
+          hour,
+          percent: n === 0 ? null : Math.round((total / n) * 10) / 10,
+        };
+      }),
+    );
+    return ok({ garageId, timezone: GARAGE_TIME_ZONE, weeks, basedOnDays: weeks * 7, cells });
+  }
+
+  /** Admin changes made in this browser, newest first. */
+  adminActivity(limit = 50): DemoResult<AdminActivity[]> {
+    return ok(this.activity.slice(0, limit).map((a) => ({ ...a })));
+  }
+
+  private log(garageId: number | null, action: AdminAction, summary: string): void {
+    this.activity.unshift({
+      id: this.activity.length + 1,
+      at: this.now().toISOString(),
+      actor: 'You (demo)',
+      garageId,
+      garageName: this.garageList.find((g) => g.id === garageId)?.name ?? null,
+      action,
+      summary,
+    });
+  }
+
   updateRates(garageId: number, updates: Rate[]): DemoResult<Rate[]> {
     if (!this.garageList.some((g) => g.id === garageId)) return notFound('Garage', garageId);
     const errors = updates.flatMap((u, i) =>
@@ -523,6 +615,11 @@ export class DemoBackend {
     }
     if (updates.length === 0) errors.push({ field: 'rates', message: 'must not be empty' });
     if (errors.length > 0) return fail({ status: 400, title: 'Validation failed', errors });
+    const changes = rateChanges(
+      this.rateList.filter((r) => r.garageId === garageId),
+      updates,
+    );
+    if (changes) this.log(garageId, 'RATES', `Rates: ${changes}`);
     for (const update of updates) {
       const existing = this.rateList.find(
         (r) => r.garageId === garageId && r.spaceType === update.spaceType,
@@ -571,6 +668,8 @@ export class DemoBackend {
       const [field, message] = problems[0]!;
       return fail({ status: 400, title: 'Validation failed', errors: [{ field, message }] });
     }
+    const changes = demandChanges(this.demandRule(garageId), rule);
+    if (changes) this.log(garageId, 'DEMAND_PRICING', `Demand pricing: ${changes}`);
     this.demandRules.set(garageId, { ...rule });
     return this.adminDemandPricing(garageId);
   }
@@ -717,6 +816,8 @@ export class DemoBackend {
         errors: [{ field: 'eventsPerSecond', message: 'must be between 0.2 and 20' }],
       });
     }
+    const change = simulatorChange(this.settings, settings);
+    if (change) this.log(null, 'SIMULATOR', `Simulator: ${change}`);
     this.settings = { ...settings };
     return ok({ ...this.settings });
   }
@@ -1011,6 +1112,19 @@ function slotTime(iso: string): string {
     hour12: false,
     timeZone: GARAGE_TIME_ZONE,
   });
+}
+
+const minuteFormat = new Intl.DateTimeFormat('en-GB', {
+  timeZone: GARAGE_TIME_ZONE,
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
+/** "2026-12-13 18:05" in garage time, as the API's CSV. */
+function localMinute(iso: string): string {
+  const at = new Date(iso);
+  return `${garageDate(at)} ${minuteFormat.format(at)}`;
 }
 
 export function normalisePlate(plate: string): string {

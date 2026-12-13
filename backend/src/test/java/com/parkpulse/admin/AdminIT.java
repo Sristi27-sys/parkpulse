@@ -52,6 +52,7 @@ class AdminIT extends PostgresIntegrationTest {
 
     @AfterEach
     void restoreRates() {
+        jdbc.update("delete from admin_activity");
         jdbc.update("update parking_rate set paise_per_hour = 6000 where garage_id = 2 and space_type = 'STANDARD'");
         resetBookings(jdbc);
     }
@@ -85,6 +86,56 @@ class AdminIT extends PostgresIntegrationTest {
         });
         JsonNode quote = get("/api/reservations/quote?spaceId=" + space + "&minutes=60", null).getBody();
         assertThat(quote.get("amountPaise").asInt()).isEqualTo(7500);
+    }
+
+    @Test
+    void aRateChangeIsLogged() {
+        putRates(List.of(Map.of("spaceType", "STANDARD", "paisePerHour", 7550)));
+        putRates(List.of(Map.of("spaceType", "STANDARD", "paisePerHour", 7550)));
+
+        JsonNode log = get("/api/admin/activity", admin).getBody();
+
+        assertThat(log).singleElement().satisfies(entry -> {
+            assertThat(entry.get("action").asText()).isEqualTo("RATES");
+            assertThat(entry.get("actor").asText()).isNotBlank();
+            assertThat(entry.get("garageName").asText()).isEqualTo("Cyber Hub");
+            assertThat(entry.get("summary").asText()).isEqualTo("Rates: Standard ₹60 → ₹75.50 an hour");
+        });
+        assertThat(get("/api/admin/activity?limit=500", admin).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void takingsDownloadAsCsv() {
+        long id = bookAndPay("HR26AB0004");
+        String receipt = jdbc.queryForObject("select receipt_number from reservation where id = ?", String.class, id);
+        long amount = jdbc.queryForObject("select amount_paise from reservation where id = ?", Long.class, id);
+
+        ResponseEntity<String> csv = rest.exchange("/api/admin/garages/2/takings.csv", HttpMethod.GET,
+                new HttpEntity<>(headers(admin)), String.class);
+
+        assertThat(csv.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(csv.getHeaders().getContentType().toString()).startsWith("text/csv");
+        assertThat(csv.getHeaders().getContentDisposition().getFilename())
+                .isEqualTo("parkpulse-garage-2-" + YearMonth.now(ZoneId.of("Asia/Kolkata")) + ".csv");
+        String[] lines = csv.getBody().split("\r\n");
+        assertThat(lines).hasSize(2);
+        assertThat(lines[0]).startsWith("receipt_number,paid_at,");
+        assertThat(lines[1]).startsWith(receipt + ",").contains(",60,")
+                .contains(String.format(",%d.%02d,", amount / 100, amount % 100)).endsWith(",UPI");
+        assertThat(rest.getForEntity("/api/admin/garages/2/takings.csv", String.class).getStatusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    void busyHoursCoverTheWholeWeek() {
+        JsonNode busy = get("/api/admin/garages/2/busy-hours?weeks=2", admin).getBody();
+
+        assertThat(busy.get("weeks").asInt()).isEqualTo(2);
+        assertThat(busy.get("cells")).hasSize(7 * 24);
+        assertThat(busy.get("cells").get(0).get("dayOfWeek").asInt()).isEqualTo(1);
+        assertThat(busy.get("cells").get(25).get("hour").asInt()).isEqualTo(1);
+        assertThat(get("/api/admin/garages/2/busy-hours?weeks=9", admin).getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
     @Test

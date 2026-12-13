@@ -11,7 +11,9 @@ import type { ConnectionState } from '../connection/connectionSlice';
 import { demoBackend } from '../demo/demoBackend';
 import { demoBaseQuery } from '../demo/demoBaseQuery';
 import type {
+  AdminActivity,
   AppNotification,
+  BusyHours,
   Forecast,
   AuthResponse,
   BookingSlot,
@@ -72,7 +74,15 @@ const baseQuery: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryError> =
 export const parkpulseApi = createApi({
   reducerPath: 'api',
   baseQuery,
-  tagTypes: ['Notifications', 'Rates', 'Reservations', 'Simulator', 'Spaces', 'Summary'],
+  tagTypes: [
+    'Activity',
+    'Notifications',
+    'Rates',
+    'Reservations',
+    'Simulator',
+    'Spaces',
+    'Summary',
+  ],
   endpoints: (build) => ({
     register: build.mutation<AuthResponse, RegisterRequest>({
       query: (body) => ({ url: '/api/auth/register', method: 'POST', body }),
@@ -124,13 +134,35 @@ export const parkpulseApi = createApi({
       }),
       providesTags: ['Reservations'],
     }),
+    /** Admin only: the month's paid bookings as CSV text. */
+    getTakingsCsv: build.query<string, { garageId: number; month: string }>({
+      query: ({ garageId, month }) => ({
+        url: `/api/admin/garages/${garageId}/takings.csv`,
+        params: { month },
+        // CSV on success; a ProblemDetail (JSON) on error.
+        responseHandler: (response: Response) => (response.ok ? response.text() : response.json()),
+      }),
+      keepUnusedDataFor: 0,
+    }),
+    /** Admin only. */
+    getBusyHours: build.query<BusyHours, { garageId: number; weeks: number }>({
+      query: ({ garageId, weeks }) => ({
+        url: `/api/admin/garages/${garageId}/busy-hours`,
+        params: { weeks },
+      }),
+    }),
+    /** Admin only: what admins changed, newest first. */
+    getAdminActivity: build.query<AdminActivity[], void>({
+      query: () => ({ url: '/api/admin/activity', params: { limit: 50 } }),
+      providesTags: ['Activity'],
+    }),
     updateRates: build.mutation<Rate[], { garageId: number; rates: Rate[] }>({
       query: ({ garageId, rates }) => ({
         url: `/api/admin/garages/${garageId}/rates`,
         method: 'PUT',
         body: rates,
       }),
-      invalidatesTags: ['Rates'],
+      invalidatesTags: ['Rates', 'Activity'],
     }),
     /** Admin only. */
     getDemandPricing: build.query<DemandPricingStatus, number>({
@@ -146,7 +178,7 @@ export const parkpulseApi = createApi({
         method: 'PUT',
         body: rule,
       }),
-      invalidatesTags: ['Rates'],
+      invalidatesTags: ['Rates', 'Activity'],
     }),
     getLevels: build.query<Level[], number>({
       query: (garageId) => `/api/garages/${garageId}/levels`,
@@ -229,7 +261,7 @@ export const parkpulseApi = createApi({
     }),
     updateSimulator: build.mutation<SimulatorSettings, SimulatorSettings>({
       query: (body) => ({ url: '/api/simulator', method: 'PUT', body }),
-      invalidatesTags: ['Simulator'],
+      invalidatesTags: ['Simulator', 'Activity'],
     }),
   }),
 });
@@ -247,6 +279,9 @@ export const {
   useGetRatesQuery,
   useGetAdminStatsQuery,
   useGetAdminTakingsQuery,
+  useLazyGetTakingsCsvQuery,
+  useGetBusyHoursQuery,
+  useGetAdminActivityQuery,
   useGetDemandPricingQuery,
   useUpdateDemandPricingMutation,
   useUpdateRatesMutation,

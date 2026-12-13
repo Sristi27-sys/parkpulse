@@ -287,6 +287,13 @@ Migrations live in `backend/src/main/resources/db/migration`:
 - `V10__web_push.sql` adds the server's VAPID key pair and each device's push subscription.
 - `V11__demand_pricing.sql` adds each garage's demand pricing tiers, with CHECK constraints that
   keep them in order.
+- `V12__admin_activity.sql` adds the admin activity log: who changed rates, demand pricing or the
+  simulator, in the same transaction as the change.
+
+**Busiest hours:** the admin heatmap averages each weekday hour over the past weeks, using only the
+days that have sensor events, so a new garage does not look empty. Past days do not change, so the
+result is cached per garage until midnight. The CSV export leaves out driver names and plates, and
+prefixes a cell that starts with `=`, `+`, `-` or `@` so spreadsheets do not run it as a formula.
 
 **Demand pricing:** quotes and bookings share one path, `ReservationService.priceOf`: the base rate
 for the kind of space, moved by the tier the garage is in when the booking starts. For "now" that is

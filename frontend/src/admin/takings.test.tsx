@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router';
@@ -71,7 +71,10 @@ describe('takings by month', () => {
     await waitFor(() => expect(total).toHaveTextContent('₹0'));
     expect(screen.getByRole('button', { name: 'Next month' })).toBeDisabled();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Show as table' }));
+    const card = screen.getByRole('heading', { name: 'Takings by month' }).closest('.MuiCard-root');
+    await userEvent.click(
+      within(card as HTMLElement).getByRole('button', { name: 'Show as table' }),
+    );
     expect(screen.getByRole('table')).toHaveTextContent('No takings in this month.');
 
     await userEvent.click(screen.getByRole('button', { name: 'Previous month' }));

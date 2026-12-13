@@ -1,5 +1,6 @@
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
+import DownloadIcon from '@mui/icons-material/Download';
 import {
   Alert,
   Box,
@@ -29,12 +30,13 @@ import {
   type TooltipContentProps,
 } from 'recharts';
 import type { NameType, ValueType } from 'recharts/types/component/DefaultTooltipContent';
-import { useGetAdminTakingsQuery } from '../api/parkpulseApi';
+import { useGetAdminTakingsQuery, useLazyGetTakingsCsvQuery } from '../api/parkpulseApi';
 import { messageOf } from '../api/problem';
 import type { DayTakings } from '../api/types';
 import { garageDate } from '../demo/time';
 import { rupees } from '../format';
 import { dayLabel, monthLabel, shiftMonth } from './months';
+import { saveFile } from './saveFile';
 
 const compact = new Intl.NumberFormat('en-IN', { notation: 'compact', maximumFractionDigits: 1 });
 
@@ -58,6 +60,19 @@ export function MonthTakingsCard({ garageId }: { garageId: number }) {
     undefined,
   );
   const rows = current?.days.map((d) => ({ ...d, day: Number(d.date.slice(8)) })) ?? [];
+  const [fetchCsv, { isFetching: downloading }] = useLazyGetTakingsCsvQuery();
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+
+  /** The month's paid bookings as a CSV file, for the accounts. */
+  const download = async () => {
+    setDownloadError(null);
+    const result = await fetchCsv({ garageId, month });
+    if (result.error || result.data === undefined) {
+      setDownloadError(messageOf(result.error));
+      return;
+    }
+    saveFile(`parkpulse-garage-${garageId}-${month}.csv`, result.data, 'text/csv;charset=utf-8');
+  };
 
   return (
     <Card>
@@ -159,9 +174,24 @@ export function MonthTakingsCard({ garageId }: { garageId: number }) {
             </Box>
 
             {current && (
-              <Button size="small" sx={{ mt: 1 }} onClick={() => setShowTable((s) => !s)}>
-                {showTable ? 'Hide table' : 'Show as table'}
-              </Button>
+              <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1 }}>
+                <Button size="small" onClick={() => setShowTable((s) => !s)}>
+                  {showTable ? 'Hide table' : 'Show as table'}
+                </Button>
+                <Button
+                  size="small"
+                  startIcon={<DownloadIcon />}
+                  disabled={downloading}
+                  onClick={() => void download()}
+                >
+                  Download CSV
+                </Button>
+              </Box>
+            )}
+            {downloadError && (
+              <Alert severity="error" sx={{ mt: 1 }}>
+                {downloadError}
+              </Alert>
             )}
             {current && showTable && (
               <Table size="small" aria-label={`Takings by day, ${monthLabel(month)}`}>

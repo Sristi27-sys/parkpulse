@@ -38,6 +38,17 @@ public interface OccupancyEventRepository extends JpaRepository<OccupancyEvent, 
             """)
     List<LevelOccupiedRow> countOccupiedAt(@Param("garageId") Long garageId, @Param("at") Instant at);
 
+    /** Garage-local dates (YYYY-MM-DD) in [from, to) on which the garage saw any sensor event. */
+    @Query(nativeQuery = true, value = """
+            select distinct to_char(e.occurred_at at time zone :zone, 'YYYY-MM-DD')
+            from occupancy_event e
+            join space s on s.id = e.space_id
+            join level l on l.id = s.level_id
+            where l.garage_id = :garageId and e.occurred_at >= :from and e.occurred_at < :to
+            """)
+    List<String> daysWithEvents(@Param("garageId") Long garageId, @Param("from") Instant from,
+            @Param("to") Instant to, @Param("zone") String zone);
+
     interface LevelEventRow {
         Long getLevelId();
 

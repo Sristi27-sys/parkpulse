@@ -145,6 +145,30 @@ export interface Rate {
   paisePerHour: number;
 }
 
+/** Admin: average occupancy by day of the week and hour over the past weeks. */
+export interface BusyHours {
+  garageId: number;
+  timezone: string;
+  weeks: number;
+  /** Past days with data that the averages come from. */
+  basedOnDays: number;
+  /** 7 × 24 cells, Monday 00:00 first; dayOfWeek 1 is Monday, percent null with no data. */
+  cells: { dayOfWeek: number; hour: number; percent: number | null }[];
+}
+
+export type AdminAction = 'RATES' | 'DEMAND_PRICING' | 'SIMULATOR';
+
+/** Admin: one change an admin made. */
+export interface AdminActivity {
+  id: number;
+  at: string;
+  actor: string;
+  garageId: number | null;
+  garageName: string | null;
+  action: AdminAction;
+  summary: string;
+}
+
 export type DemandTier = 'QUIET' | 'NORMAL' | 'BUSY' | 'FULL';
 
 /** The tier at some occupancy and the change to the hourly rate, in percent (negative is cheaper). */

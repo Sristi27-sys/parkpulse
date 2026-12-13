@@ -40,6 +40,12 @@ export function demoBaseQuery(
     return backend.adminStats(Number(m[1]));
   if (method === 'GET' && (m = url.match(/^\/api\/admin\/garages\/(\d+)\/takings$/)))
     return backend.adminTakings(Number(m[1]), params.month);
+  if (method === 'GET' && (m = url.match(/^\/api\/admin\/garages\/(\d+)\/takings\.csv$/)))
+    return backend.adminTakingsCsv(Number(m[1]), params.month);
+  if (method === 'GET' && (m = url.match(/^\/api\/admin\/garages\/(\d+)\/busy-hours$/)))
+    return backend.adminBusyHours(Number(m[1]), Number(params.weeks ?? 4));
+  if (method === 'GET' && url === '/api/admin/activity')
+    return backend.adminActivity(Number(params.limit ?? 50));
   if (method === 'GET' && (m = url.match(/^\/api\/admin\/garages\/(\d+)\/demand-pricing$/)))
     return backend.adminDemandPricing(Number(m[1]));
   if (method === 'PUT' && (m = url.match(/^\/api\/admin\/garages\/(\d+)\/demand-pricing$/)))

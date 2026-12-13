@@ -73,7 +73,9 @@ simulated: no money moves. Played at 1.2× speed.*
 - **Occupancy forecast:** the next 12 hours from the last week's pattern, adjusted for how today
   differs, with the likely range.
 - **Admin page:** today's bookings, holds and takings per garage, takings for any month day by day
-  (every payment is kept), and editable hourly rates.
+  (every payment is kept) with a CSV download for the accounts, a heatmap of the busiest weekday
+  hours over the last 1, 4 or 8 weeks, editable hourly rates and demand pricing, and an activity log
+  of who changed rates, pricing or the simulator.
 - **Installable (PWA):** a web app manifest and service worker; the app opens offline in demo mode.
 - **Always-on demo:** if the API is asleep, the app runs the same logic in the browser and retries
   every 20 seconds.
@@ -229,14 +231,17 @@ All endpoints are under `/api` and errors are RFC 9457 ProblemDetail.
 | GET | `/admin/garages/{id}/takings?month=YYYY-MM` | Admin: a month's takings, day by day (this month by default) |
 | PUT | `/admin/garages/{id}/rates` | Admin: set hourly rates |
 | GET / PUT | `/admin/garages/{id}/demand-pricing` | Admin: demand pricing tiers, and the tier right now |
+| GET | `/admin/garages/{id}/takings.csv?month=YYYY-MM` | Admin: a month's paid bookings as CSV (no driver details) |
+| GET | `/admin/garages/{id}/busy-hours?weeks=` | Admin: average occupancy by weekday and hour over the last 1–8 weeks |
+| GET | `/admin/activity?limit=` | Admin: who changed rates, demand pricing or the simulator, newest first |
 
 STOMP endpoint `/ws` (native WebSocket): `/topic/levels/{levelId}/spaces` and `/topic/garages/{id}/summary`. Connect with `Authorization: Bearer <token>` in the STOMP CONNECT headers to also receive your booking alerts on `/user/queue/notifications` (the inbox is `GET /api/notifications`).
 
 ## Testing
 
 ```bash
-cd backend && ./mvnw verify     # 195 tests: unit + @WebMvcTest, then integration tests on PostgreSQL
-cd frontend && npm test          # 135 tests (Vitest + Testing Library)
+cd backend && ./mvnw verify     # 201 tests: unit + @WebMvcTest, then integration tests on PostgreSQL
+cd frontend && npm test          # 140 tests (Vitest + Testing Library)
 cd frontend && npm run test:e2e  # Playwright in Chromium, against a demo-mode build (first: npx playwright install chromium)
 ```
 
