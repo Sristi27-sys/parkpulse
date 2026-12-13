@@ -306,7 +306,7 @@ cd frontend && npx @lhci/cli@0.17.0 autorun  # Lighthouse budgets on that build 
   worker.
 - **Accessibility (axe-core, in the Playwright run):** eight pages and the space dialog, in light
   and dark mode, with no WCAG 2.1 A/AA violations. Automated checks find about half of real
-  problems; keyboard and screen-reader use were checked by hand only during development.
+  problems, so keyboard and screen-reader use still need testing by a person.
 - **Speed (Lighthouse CI, after the Playwright run):** the live map and analytics pages, desktop
   preset, median of 3 runs. Locally they score 0.99 for performance and 1.0 for accessibility,
   with LCP about 0.8–0.9 s; CI fails under 0.85 performance or 0.95 accessibility, or over the
