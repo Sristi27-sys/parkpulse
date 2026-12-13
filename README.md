@@ -22,10 +22,10 @@ with PostgreSQL on Neon
 > it answers, the app runs on demo data in your browser (you'll see a **Demo** badge). It switches to
 > live data by itself, with no reload needed.
 
-![ParkPulse: the live map updates as cars arrive and leave; a driver starts to reserve A08, another car takes it, the dialog offers the nearest free space and B07 turns amber; then Level 2 and the analytics chart](docs/screenshots/demo.gif)
+![ParkPulse demo: the live map updates as cars come and go; a driver hovers a free space, reserves L1-B04 for ₹20, pays with the demo checkout and opens the QR parking pass; then the garage map, Cyber Hub’s EV chargers, the 12-hour forecast, an admin sign-in showing takings by month, and dark mode](docs/screenshots/demo.gif)
 
-*Recorded against the real Spring Boot API (run locally) during the simulated evening rush. While the form was being filled in, a car
-took the chosen space; the dialog said so at once and offered the nearest free one.*
+*Recorded against the real Spring Boot API, run locally with its own database, and a production build. The checkout is
+simulated: no money moves. Played at 1.2× speed.*
 
 ## Features
 
