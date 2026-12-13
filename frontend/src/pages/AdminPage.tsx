@@ -21,6 +21,7 @@ import { ActivityCard } from '../admin/ActivityCard';
 import { BusyHoursCard } from '../admin/BusyHoursCard';
 import { DemandPricingCard } from '../admin/DemandPricingCard';
 import { MonthTakingsCard } from '../admin/MonthTakingsCard';
+import { PassPriceForm } from '../admin/PassPriceForm';
 import { messageOf } from '../api/problem';
 import type { Rate, SpaceType } from '../api/types';
 import { useAppSelector } from '../app/hooks';
@@ -79,6 +80,7 @@ export default function AdminPage() {
           <BusyHoursCard garageId={garageId} />
           <RatesForm key={garageId} garageId={garageId} />
           <DemandPricingCard key={`demand-${garageId}`} garageId={garageId} />
+          <PassPriceForm key={`pass-${garageId}`} garageId={garageId} />
           <ActivityCard />
           <Typography variant="body2" color="text.secondary">
             The sensor simulator has its own page: <Link to="/simulator">Simulator</Link>.

@@ -49,6 +49,9 @@ export interface MonthTakings {
   paid: number;
   revenuePaise: number;
   days: DayTakings[];
+  /** Monthly passes sold in the month, and what they brought in. */
+  passesSold: number;
+  passRevenuePaise: number;
 }
 
 /** width / height are map units; the floor map scales them to the canvas. */
@@ -138,7 +141,30 @@ export interface AppNotification {
 }
 
 export type PaymentStatus = 'UNPAID' | 'PAID' | 'REFUNDED';
-export type PaymentMethod = 'UPI' | 'CARD' | 'WALLET';
+/** PASS is set by the API for a booking a monthly pass covers; it is not offered at checkout. */
+export type PaymentMethod = 'UPI' | 'CARD' | 'WALLET' | 'PASS';
+export type CheckoutMethod = Exclude<PaymentMethod, 'PASS'>;
+
+/** A monthly pass: one car's bookings at one garage in one calendar month are free. */
+export interface MonthlyPass {
+  id: number;
+  passNumber: string;
+  garageId: number;
+  garageName: string;
+  plate: string;
+  /** "2026-12", garage time. */
+  month: string;
+  pricePaise: number;
+  paymentMethod: CheckoutMethod;
+  paidAt: string;
+}
+
+export interface BuyPass {
+  garageId: number;
+  plate: string;
+  month: string;
+  method: CheckoutMethod;
+}
 
 export interface Rate {
   spaceType: SpaceType;
@@ -156,7 +182,7 @@ export interface BusyHours {
   cells: { dayOfWeek: number; hour: number; percent: number | null }[];
 }
 
-export type AdminAction = 'RATES' | 'DEMAND_PRICING' | 'SIMULATOR';
+export type AdminAction = 'RATES' | 'DEMAND_PRICING' | 'SIMULATOR' | 'PASS_PRICE';
 
 /** Admin: one change an admin made. */
 export interface AdminActivity {
@@ -208,6 +234,8 @@ export interface Quote {
   adjustmentPercent: number;
   /** Occupancy now, or as forecast for a later start. */
   demandPercent: number;
+  /** The monthly pass that makes this booking free, if the plate has one. */
+  passNumber: string | null;
 }
 
 export interface Receipt {

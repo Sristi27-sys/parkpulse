@@ -16,7 +16,12 @@ import { useGetReceiptQuery } from '../api/parkpulseApi';
 import { messageOf } from '../api/problem';
 import { rupees, slotLabel } from '../format';
 
-const METHOD_LABEL = { UPI: 'UPI', CARD: 'Card', WALLET: 'Wallet' } as const;
+const METHOD_LABEL = {
+  UPI: 'UPI',
+  CARD: 'Card',
+  WALLET: 'Wallet',
+  PASS: 'monthly pass',
+} as const;
 
 /** A printable GST receipt. Printing hides the app bar (see AppLayout). */
 export default function ReceiptPage() {

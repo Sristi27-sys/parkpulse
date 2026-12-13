@@ -12,7 +12,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import {
   useCancelReservationMutation,
@@ -25,6 +25,7 @@ import { AuthDialog } from '../auth/AuthDialog';
 import { useSession } from '../auth/useSession';
 import { PayDialog } from '../billing/PayDialog';
 import { PassDialog } from '../checkin/PassDialog';
+import { MyPasses } from '../passes/MyPasses';
 import { countdown, rupees, slotLabel, startsIn } from '../format';
 import { useNow } from '../hooks/useNow';
 import { RouteDialog } from '../map/RouteDialog';
@@ -73,6 +74,9 @@ export default function ReservationsPage() {
       </Box>
 
       <MyReservations />
+      <SignedIn>
+        <MyPasses />
+      </SignedIn>
 
       <Typography variant="h2" component="h2">
         Find by number plate
@@ -122,6 +126,10 @@ export default function ReservationsPage() {
   );
 }
 
+function SignedIn({ children }: { children: ReactNode }) {
+  return useSession() ? children : null;
+}
+
 /** Signed in: every reservation made from the account. Guest: an invitation to sign in. */
 function MyReservations() {
   const session = useSession();
@@ -141,8 +149,8 @@ function MyReservations() {
           </Button>
         }
       >
-        Sign in to keep all your reservations in one place. Guests can still reserve and look them
-        up by number plate.
+        Sign in to keep all your reservations in one place and to buy monthly passes. Guests can
+        still reserve and look them up by number plate.
         <AuthDialog open={dialogOpen} onClose={() => setDialogOpen(false)} />
       </Alert>
     );

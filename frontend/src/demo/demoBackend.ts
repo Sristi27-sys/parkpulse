@@ -1,4 +1,6 @@
 import type {
+  BuyPass,
+  MonthlyPass,
   AdminAction,
   AdminActivity,
   BusyHours,
@@ -75,6 +77,8 @@ export class DemoBackend {
   private readonly payments = new Map<number, { method: PaymentMethod; paidAt: string }>();
   private readonly demandRules = new Map<number, DemandPricing>();
   private readonly activity: AdminActivity[] = [];
+  private readonly passes: (MonthlyPass & { userId: number })[] = [];
+  private readonly passPrices = new Map<number, number>();
   private readonly spaces = new Map<number, Space>();
   private reservations: Reservation[] = [];
   private nextReservationId = 1;
@@ -291,7 +295,7 @@ export class DemoBackend {
       );
     }
 
-    const price = this.priceOf(space, startMs, request.minutes);
+    const price = this.priceOf(space, startMs, request.minutes, request.plate);
     if (price === null) return conflict(`No rate is set for ${space.type} spaces in this garage.`);
 
     if (holdNow) this.setStatus(space, 'RESERVED', now);
@@ -313,6 +317,15 @@ export class DemoBackend {
     };
     this.reservations.push(reservation);
     if (userId !== null) this.owners.set(reservation.id, userId);
+    if (price.passNumber) {
+      // Covered by a monthly pass: nothing to pay, and the receipt says so.
+      const day = now
+        .toLocaleDateString('en-CA', { timeZone: GARAGE_TIME_ZONE })
+        .replaceAll('-', '');
+      reservation.paymentStatus = 'PAID';
+      reservation.receiptNumber = `PP-${day}-${String(reservation.id).padStart(6, '0')}`;
+      this.payments.set(reservation.id, { method: 'PASS', paidAt: now.toISOString() });
+    }
     return ok({ ...reservation });
   }
 
@@ -496,6 +509,7 @@ export class DemoBackend {
     for (const r of this.reservations) {
       const paidAt = this.payments.get(r.id)?.paidAt;
       if (!levels.has(r.levelId) || r.paymentStatus !== 'PAID' || !paidAt) continue;
+      if (r.amountPaise === 0) continue; // covered by a monthly pass
       const day = garageDate(new Date(paidAt));
       if (!day.startsWith(wanted)) continue;
       const sum = byDay.get(day) ?? { paid: 0, revenuePaise: 0 };
@@ -512,6 +526,7 @@ export class DemoBackend {
       month: wanted,
       paid: days.reduce((sum, d) => sum + d.paid, 0),
       revenuePaise: days.reduce((sum, d) => sum + d.revenuePaise, 0),
+      ...this.passSales(garageId, wanted),
       days,
     });
   }
@@ -526,6 +541,7 @@ export class DemoBackend {
       .flatMap((r) => {
         const payment = this.payments.get(r.id);
         if (!levels.has(r.levelId) || r.paymentStatus !== 'PAID' || !payment) return [];
+        if (r.amountPaise === 0) return [];
         if (!garageDate(new Date(payment.paidAt)).startsWith(wanted)) return [];
         return [{ r, payment }];
       })
@@ -545,7 +561,122 @@ export class DemoBackend {
       );
     const header =
       'receipt_number,paid_at,space,space_type,starts_at,minutes,amount_inr,gst_inr,method';
-    return ok([header, ...rows].map((line) => `${line}\r\n`).join(''));
+    const passRows = this.passes
+      .filter((p) => p.garageId === garageId && garageDate(new Date(p.paidAt)).startsWith(wanted))
+      .map((p) =>
+        [
+          p.passNumber,
+          localMinute(p.paidAt),
+          '',
+          'MONTHLY_PASS',
+          `${p.month}-01 00:00`,
+          '',
+          (p.pricePaise / 100).toFixed(2),
+          (gstIn(p.pricePaise) / 100).toFixed(2),
+          p.paymentMethod,
+        ].join(','),
+      );
+    return ok([header, ...rows, ...passRows].map((line) => `${line}\r\n`).join(''));
+  }
+
+  // ---- monthly passes ---------------------------------------------------------------------------
+
+  passPrice(garageId: number): DemoResult<{ garageId: number; pricePaise: number }> {
+    if (!this.garageList.some((g) => g.id === garageId)) return notFound('Garage', garageId);
+    const standard = this.rateList.find(
+      (r) => r.garageId === garageId && r.spaceType === 'STANDARD',
+    );
+    const pricePaise =
+      this.passPrices.get(garageId) ?? (standard ? standard.paisePerHour * 50 : null);
+    if (pricePaise === null) return conflict('No monthly pass is sold at this garage.');
+    return ok({ garageId, pricePaise });
+  }
+
+  updatePassPrice(
+    garageId: number,
+    pricePaise: number,
+  ): DemoResult<{ garageId: number; pricePaise: number }> {
+    if (!this.garageList.some((g) => g.id === garageId)) return notFound('Garage', garageId);
+    if (!Number.isInteger(pricePaise) || pricePaise < 100 || pricePaise > 10_000_000) {
+      return fail({
+        status: 400,
+        title: 'Validation failed',
+        errors: [{ field: 'pricePaise', message: 'must be between ₹1 and ₹1,00,000' }],
+      });
+    }
+    const before = this.passPrice(garageId);
+    const old = 'data' in before ? before.data.pricePaise : null;
+    if (old !== pricePaise) {
+      const from = old === null ? '' : `${rupeesText(old)} → `;
+      this.log(garageId, 'PASS_PRICE', `Monthly pass: ${from}${rupeesText(pricePaise)}`);
+    }
+    this.passPrices.set(garageId, pricePaise);
+    return ok({ garageId, pricePaise });
+  }
+
+  myPasses(token: string | undefined): DemoResult<MonthlyPass[]> {
+    const userId = this.userIdFor(token);
+    if (userId === null) return unauthorized(token);
+    return ok(
+      this.passes
+        .filter((p) => p.userId === userId)
+        .sort((a, b) => b.month.localeCompare(a.month) || b.id - a.id)
+        .map((p) => withoutOwner(p)),
+    );
+  }
+
+  buyPass(request: BuyPass, token: string | undefined): DemoResult<MonthlyPass> {
+    const userId = this.userIdFor(token);
+    if (userId === null) return unauthorized(token);
+    const price = this.passPrice(request.garageId);
+    if ('error' in price) return price;
+    const invalid = (field: string, message: string) =>
+      fail<MonthlyPass>({ status: 400, title: 'Validation failed', errors: [{ field, message }] });
+    if (!/^[A-Za-z0-9 -]{4,16}$/.test(request.plate))
+      return invalid('plate', 'must be 4-16 letters, digits, spaces or hyphens');
+    if (!['UPI', 'CARD', 'WALLET'].includes(request.method))
+      return invalid('method', 'must be UPI, CARD or WALLET');
+    const thisMonth = garageDate(this.now()).slice(0, 7);
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(request.month))
+      return invalid('month', 'must look like 2026-12');
+    if (request.month !== thisMonth && request.month !== nextMonthOf(thisMonth))
+      return invalid('month', 'must be this month or next');
+    const plate = normalisePlate(request.plate);
+    const taken = this.passes.some(
+      (p) => p.garageId === request.garageId && p.plate === plate && p.month === request.month,
+    );
+    if (taken) return conflict(`This car already has a pass for this garage in ${request.month}.`);
+    const id = this.passes.length + 1;
+    const pass = {
+      id,
+      passNumber: `PASS-${request.month.replace('-', '')}-${String(id).padStart(6, '0')}`,
+      garageId: request.garageId,
+      garageName: this.garageList.find((g) => g.id === request.garageId)?.name ?? '',
+      plate,
+      month: request.month,
+      pricePaise: price.data.pricePaise,
+      paymentMethod: request.method,
+      paidAt: this.now().toISOString(),
+      userId,
+    };
+    this.passes.push(pass);
+    return ok(withoutOwner(pass));
+  }
+
+  private passCovering(garageId: number, plate: string, startMs: number) {
+    const month = garageDate(new Date(startMs)).slice(0, 7);
+    const car = normalisePlate(plate);
+    return this.passes.find((p) => p.garageId === garageId && p.plate === car && p.month === month);
+  }
+
+  private passSales(garageId: number, month: string) {
+    const sold = this.passes.filter(
+      (p) => p.garageId === garageId && garageDate(new Date(p.paidAt)).startsWith(month),
+    );
+    return {
+      passesSold: sold.length,
+      passRevenuePaise: sold.reduce((sum, p) => sum + p.pricePaise, 0),
+    };
   }
 
   /** As the API: average occupancy by weekday and hour over the past weeks of demo history. */
@@ -640,7 +771,7 @@ export class DemoBackend {
   }
 
   /** A later `startsAt` (ISO) is priced at the occupancy forecast for that hour. */
-  quote(spaceId: number, minutes: number, startsAt?: string): DemoResult<Quote> {
+  quote(spaceId: number, minutes: number, startsAt?: string, plate?: string): DemoResult<Quote> {
     const space = this.spaces.get(spaceId);
     if (!space) return notFound('Space', spaceId);
     const now = this.now().getTime();
@@ -649,6 +780,7 @@ export class DemoBackend {
       space,
       Number.isNaN(requested) || requested < now ? now : requested,
       minutes,
+      plate,
     );
     if (price === null) return conflict(`No rate is set for ${space.type} spaces in this garage.`);
     return ok(price);
@@ -735,7 +867,7 @@ export class DemoBackend {
   }
 
   /** As the API: the base rate moved by demand when the booking starts. */
-  private priceOf(space: Space, startMs: number, minutes: number): Quote | null {
+  private priceOf(space: Space, startMs: number, minutes: number, plate?: string): Quote | null {
     const base = this.rateFor(space);
     const garageId = this.levelList.find((l) => l.id === space.levelId)?.garageId;
     if (base === null || garageId === undefined) return null;
@@ -750,12 +882,14 @@ export class DemoBackend {
     const percent = Math.round((expected ?? this.takenNow(garageId)) * 10) / 10;
     const adjustment = demandAt(this.demandRule(garageId), percent);
     const perHour = adjust(base, adjustment.percent);
+    const pass = plate ? this.passCovering(garageId, plate, startMs) : undefined;
     return {
+      passNumber: pass?.passNumber ?? null,
       spaceId: space.id,
       spaceType: space.type,
       minutes,
       paisePerHour: perHour,
-      amountPaise: amountFor(perHour, minutes),
+      amountPaise: pass ? 0 : amountFor(perHour, minutes),
       basePaisePerHour: base,
       demandTier: adjustment.tier,
       adjustmentPercent: adjustment.percent,
@@ -1125,6 +1259,21 @@ const minuteFormat = new Intl.DateTimeFormat('en-GB', {
 function localMinute(iso: string): string {
   const at = new Date(iso);
   return `${garageDate(at)} ${minuteFormat.format(at)}`;
+}
+
+function withoutOwner(pass: MonthlyPass & { userId: number }): MonthlyPass {
+  const shown: MonthlyPass & { userId?: number } = { ...pass };
+  delete shown.userId;
+  return shown;
+}
+
+function nextMonthOf(month: string): string {
+  const [y, m] = month.split('-').map(Number) as [number, number];
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
+}
+
+function rupeesText(paise: number): string {
+  return paise % 100 === 0 ? `₹${paise / 100}` : `₹${(paise / 100).toFixed(2)}`;
 }
 
 export function normalisePlate(plate: string): string {

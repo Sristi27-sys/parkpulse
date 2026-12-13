@@ -30,6 +30,7 @@ import { statusLabels } from '../theme';
 import { readDriverName, readPlate, rememberDriver } from './plateStorage';
 import {
   MAX_AHEAD_MS,
+  PLATE_PATTERN,
   validateReservation,
   type ReservationErrors,
   type ReservationFields,
@@ -105,6 +106,8 @@ function ReserveForm({
     ...(laterStart && !Number.isNaN(laterStart.getTime())
       ? { startsAt: laterStart.toISOString() }
       : {}),
+    // A plate with a monthly pass here books for free.
+    ...(PLATE_PATTERN.test(fields.plate) ? { plate: fields.plate } : {}),
   });
   const surge = quote ? demandNote(quote, later) : null;
 
@@ -269,7 +272,17 @@ function ReserveForm({
               <Typography component="span" variant="body2" color="text.secondary">
                 ({rupees(quote.paisePerHour)}/h, GST included · pay now or later from Reservations)
               </Typography>
-              {surge && (
+              {quote.passNumber && (
+                <Typography
+                  component="span"
+                  variant="body2"
+                  aria-label="Monthly pass"
+                  sx={{ display: 'block' }}
+                >
+                  Covered by monthly pass {quote.passNumber}: nothing to pay.
+                </Typography>
+              )}
+              {surge && !quote.passNumber && (
                 <Typography
                   component="span"
                   variant="body2"

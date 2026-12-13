@@ -54,6 +54,10 @@ simulated: no money moves. Played at 1.2× speed.*
   10% off below 30% full, +20% from 70% and +40% from 90% by default, each garage set by the admin.
   "Now" counts parked and held spaces; a later slot uses the occupancy forecast for that hour. The
   booking dialog says why a price moved, and a booking keeps the price it was quoted.
+- **Monthly passes:** a signed-in driver buys a pass for one garage, one number plate and this month
+  or next (simulated checkout). That car's bookings there in the month cost nothing; the booking
+  dialog says so and the receipt shows "paid by monthly pass". The admin sets each garage's pass
+  price, and pass sales appear in the month's takings and the CSV.
 - **QR passes and check-in:** every booking has a pass with a QR code. Scan it with the phone
   camera on the Check in page (or type its 8-character code) when the car arrives.
 - **Route to your space:** each booking (and the check-in screen) shows the way from the entrance
@@ -220,12 +224,15 @@ All endpoints are under `/api` and errors are RFC 9457 ProblemDetail.
 | GET | `/reservations?plate=` | Reservations for a number plate |
 | GET | `/reservations/mine` | The signed-in user's reservations |
 | GET | `/reservations/space/{id}/slots` | A space's booked slots from now on |
-| GET | `/reservations/quote?spaceId=&minutes=&startsAt=` | The price of a booking, with the demand tier (optional `startsAt` prices a later slot) |
+| GET | `/reservations/quote?spaceId=&minutes=&startsAt=&plate=` | The price of a booking, with the demand tier (optional `startsAt` prices a later slot; `plate` checks for a monthly pass) |
 | POST | `/reservations/{id}/pay` | Simulated checkout (`method`: UPI, CARD or WALLET) |
 | GET | `/reservations/{id}/receipt` | GST receipt of a paid booking |
 | GET | `/reservations/check-in/{code}` | The booking behind a pass |
 | POST | `/reservations/check-in` | Check in with a pass code: the car has arrived |
 | DELETE | `/reservations/{id}` | Cancel a booking (refunded if paid) |
+| GET | `/garages/{id}/pass-price` | The price of a monthly pass |
+| GET | `/passes/mine` | The signed-in user's monthly passes |
+| POST | `/passes` | Buy a monthly pass (`garageId`, `plate`, `month` this or next, `method`) |
 | GET | `/notifications` | The signed-in user's alerts; `POST /notifications/read` marks them read |
 | GET | `/push/public-key` | The VAPID key a browser subscribes to Web Push with |
 | POST / DELETE | `/push/subscriptions` | Turn push alerts on (the browser's subscription) or off (`?endpoint=`) for this device |
@@ -235,6 +242,7 @@ All endpoints are under `/api` and errors are RFC 9457 ProblemDetail.
 | GET | `/admin/garages/{id}/stats` | Admin: today's bookings, holds and takings |
 | GET | `/admin/garages/{id}/takings?month=YYYY-MM` | Admin: a month's takings, day by day (this month by default) |
 | PUT | `/admin/garages/{id}/rates` | Admin: set hourly rates |
+| PUT | `/admin/garages/{id}/pass-price` | Admin: set the monthly pass price |
 | GET / PUT | `/admin/garages/{id}/demand-pricing` | Admin: demand pricing tiers, and the tier right now |
 | GET | `/admin/garages/{id}/takings.csv?month=YYYY-MM` | Admin: a month's paid bookings as CSV (no driver details) |
 | GET | `/admin/garages/{id}/busy-hours?weeks=` | Admin: average occupancy by weekday and hour over the last 1–8 weeks |
@@ -246,8 +254,8 @@ STOMP endpoint `/ws` (native WebSocket): `/topic/levels/{levelId}/spaces` and `/
 ## Testing
 
 ```bash
-cd backend && ./mvnw verify     # 203 tests: unit + @WebMvcTest, then integration tests on PostgreSQL
-cd frontend && npm test          # 141 tests (Vitest + Testing Library)
+cd backend && ./mvnw verify     # 206 tests: unit + @WebMvcTest, then integration tests on PostgreSQL
+cd frontend && npm test          # 144 tests (Vitest + Testing Library)
 cd frontend && npm run test:e2e  # Playwright in Chromium, against a demo-mode build (first: npx playwright install chromium)
 ```
 

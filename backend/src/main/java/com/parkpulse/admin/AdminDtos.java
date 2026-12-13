@@ -38,7 +38,9 @@ public final class AdminDtos {
             @Schema(description = "The month, e.g. 2026-12") String month,
             @Schema(description = "Checkouts completed in the month") long paid,
             @Schema(description = "Takings in paise, GST included, refunds excluded") long revenuePaise,
-            @Schema(description = "Every day of the month, days without takings included") List<DayTakings> days) {
+            @Schema(description = "Every day of the month, days without takings included") List<DayTakings> days,
+            @Schema(description = "Monthly passes sold in the month") long passesSold,
+            @Schema(description = "Takings from monthly passes, paise, GST included") long passRevenuePaise) {
     }
 
     @Schema(description = "One day's checkouts and takings")

@@ -289,6 +289,13 @@ Migrations live in `backend/src/main/resources/db/migration`:
   keep them in order.
 - `V12__admin_activity.sql` adds the admin activity log: who changed rates, demand pricing or the
   simulator, in the same transaction as the change.
+- `V13__monthly_passes.sql` adds monthly passes (one per garage, plate and month) and each garage's
+  pass price, and allows PASS as a booking's payment method.
+
+**Monthly passes:** pricing a booking also looks up a pass for the car's normalised plate, the
+garage and the calendar month (garage time) the booking starts in. A covered booking costs nothing
+and is marked paid by PASS when it is made, so it never shows a Pay button. Takings count pass
+sales separately from bookings, and leave covered (zero-price) bookings out of the paid count.
 
 **Busiest hours:** the admin heatmap averages each weekday hour over the past weeks, using only the
 days that have sensor events, so a new garage does not look empty. Past days do not change, so the

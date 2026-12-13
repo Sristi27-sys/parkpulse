@@ -81,8 +81,8 @@ public class ReservationController {
     @Operation(summary = "What a booking of a space would cost, GST and demand pricing included",
             description = "Pass startsAt for a later slot: its price follows the occupancy forecast for that hour.")
     public Quote quote(@RequestParam Long spaceId, @RequestParam int minutes,
-            @RequestParam(required = false) Instant startsAt) {
-        return reservationService.quote(spaceId, minutes, startsAt);
+            @RequestParam(required = false) Instant startsAt, @RequestParam(required = false) String plate) {
+        return reservationService.quote(spaceId, minutes, startsAt, plate);
     }
 
     @PostMapping("/{id}/pay")

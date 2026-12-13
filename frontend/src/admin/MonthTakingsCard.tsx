@@ -132,6 +132,12 @@ export function MonthTakingsCard({ garageId }: { garageId: number }) {
                     ? 'Loading…'
                     : ''}
               </Typography>
+              {current && current.passesSold > 0 && (
+                <Typography variant="body2" aria-label="Monthly pass takings">
+                  Plus {rupees(current.passRevenuePaise)} from {current.passesSold} monthly pass
+                  {current.passesSold === 1 ? '' : 'es'}.
+                </Typography>
+              )}
             </Box>
 
             <Box sx={{ height: 220, mt: 2 }}>

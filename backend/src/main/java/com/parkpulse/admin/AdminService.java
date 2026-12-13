@@ -74,7 +74,7 @@ public class AdminService {
                         select count(*) filter (where r.starts_at >= :from and r.starts_at < :to),
                                count(*) filter (where r.status = 'ACTIVE'),
                                count(*) filter (where r.status = 'SCHEDULED'),
-                               count(*) filter (where r.payment_status = 'PAID'
+                               count(*) filter (where r.payment_status = 'PAID' and r.amount_paise > 0
                                                   and r.paid_at >= :from and r.paid_at < :to),
                                coalesce(sum(r.amount_paise) filter (where r.payment_status = 'PAID'
                                                   and r.paid_at >= :from and r.paid_at < :to), 0)
@@ -109,7 +109,7 @@ public class AdminService {
                         join space s on s.id = r.space_id
                         join level l on l.id = s.level_id
                         where l.garage_id = :garageId
-                          and r.payment_status = 'PAID'
+                          and r.payment_status = 'PAID' and r.amount_paise > 0
                           and r.paid_at >= :from and r.paid_at < :to
                         group by 1""")
                 .param("zone", zone.getId())
@@ -123,10 +123,18 @@ public class AdminService {
         List<DayTakings> days = wanted.atDay(1).datesUntil(wanted.plusMonths(1).atDay(1))
                 .map(date -> byDay.getOrDefault(date, new DayTakings(date, 0, 0)))
                 .toList();
+        long[] passes = jdbc.sql("""
+                        select count(*), coalesce(sum(price_paise), 0) from monthly_pass
+                        where garage_id = :garageId and paid_at >= :from and paid_at < :to""")
+                .param("garageId", garageId)
+                .param("from", Timestamp.from(from))
+                .param("to", Timestamp.from(to))
+                .query((rs, n) -> new long[] {rs.getLong(1), rs.getLong(2)})
+                .single();
         return new MonthTakings(garageId, wanted.toString(),
                 days.stream().mapToLong(DayTakings::paid).sum(),
                 days.stream().mapToLong(DayTakings::revenuePaise).sum(),
-                days);
+                days, passes[0], passes[1]);
     }
 
     /** A month's paid bookings as CSV, one row each (no driver details), for the accounts. */
@@ -147,7 +155,7 @@ public class AdminService {
                         join space s on s.id = r.space_id
                         join level l on l.id = s.level_id
                         where l.garage_id = :garageId
-                          and r.payment_status = 'PAID'
+                          and r.payment_status = 'PAID' and r.amount_paise > 0
                           and r.paid_at >= :from and r.paid_at < :to
                         order by r.paid_at, r.id""")
                 .param("garageId", garageId)
@@ -159,6 +167,22 @@ public class AdminService {
                             local.format(rs.getTimestamp(2).toInstant()), csvField(rs.getString(3)), rs.getString(4),
                             local.format(rs.getTimestamp(5).toInstant()), String.valueOf(rs.getInt(6)),
                             decimal(amount), decimal(Pricing.gstIn(amount)), rs.getString(8));
+                })
+                .list()
+                .forEach(row -> csv.append(row).append("\r\n"));
+        // Monthly passes sold: no space or time slot, "MONTHLY_PASS" as the kind.
+        jdbc.sql("""
+                        select pass_number, paid_at, month, price_paise, payment_method from monthly_pass
+                        where garage_id = :garageId and paid_at >= :from and paid_at < :to
+                        order by paid_at, id""")
+                .param("garageId", garageId)
+                .param("from", Timestamp.from(from))
+                .param("to", Timestamp.from(to))
+                .query((rs, n) -> {
+                    int amount = rs.getInt(4);
+                    return String.join(",", csvField(rs.getString(1)), local.format(rs.getTimestamp(2).toInstant()),
+                            "", "MONTHLY_PASS", rs.getDate(3).toLocalDate() + " 00:00", "", decimal(amount),
+                            decimal(Pricing.gstIn(amount)), rs.getString(5));
                 })
                 .list()
                 .forEach(row -> csv.append(row).append("\r\n"));

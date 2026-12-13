@@ -82,7 +82,9 @@ public final class ReservationDtos {
             DemandPricing.Tier demandTier,
             @Schema(description = "Change to the base rate in percent; negative is cheaper") int adjustmentPercent,
             @Schema(description = "Occupancy the price is based on: now, or as forecast for a later start")
-            double demandPercent) {
+            double demandPercent,
+            @Nullable @Schema(description = "The monthly pass that makes this booking free, if the plate has one")
+            String passNumber) {
     }
 
     public record CheckInRequest(@NotBlank @Size(max = 16) String code) {
@@ -112,10 +114,10 @@ public final class ReservationDtos {
             int gstPercent) {
     }
 
-    static final String PLATE_PATTERN = "^[A-Za-z0-9 -]{4,16}$";
+    public static final String PLATE_PATTERN = "^[A-Za-z0-9 -]{4,16}$";
 
     /** "up16 ab-1234" and "UP16AB1234" are the same car: upper-case, no spaces or hyphens. */
-    static String normalisePlate(String plate) {
+    public static String normalisePlate(String plate) {
         return plate.replaceAll("[\\s-]", "").toUpperCase(Locale.ROOT);
     }
 }

@@ -14,14 +14,9 @@ import {
 import { useState } from 'react';
 import { usePayMutation } from '../api/parkpulseApi';
 import { messageOf } from '../api/problem';
-import type { PaymentMethod, Reservation } from '../api/types';
+import type { CheckoutMethod, Reservation } from '../api/types';
+import { METHODS } from './methods';
 import { rupees, slotLabel } from '../format';
-
-const METHODS: { value: PaymentMethod; label: string }[] = [
-  { value: 'UPI', label: 'UPI' },
-  { value: 'CARD', label: 'Card' },
-  { value: 'WALLET', label: 'Wallet' },
-];
 
 interface PayDialogProps {
   reservation: Reservation | null;
@@ -34,7 +29,7 @@ interface PayDialogProps {
  * UPI or wallet fields, and nothing is sent to a payment provider.
  */
 export function PayDialog({ reservation, onClose, onPaid }: PayDialogProps) {
-  const [method, setMethod] = useState<PaymentMethod>('UPI');
+  const [method, setMethod] = useState<CheckoutMethod>('UPI');
   const [pay, { isLoading, error, reset }] = usePayMutation();
 
   const close = () => {
@@ -65,7 +60,7 @@ export function PayDialog({ reservation, onClose, onPaid }: PayDialogProps) {
               </Typography>
               <RadioGroup
                 value={method}
-                onChange={(e) => setMethod(e.target.value as PaymentMethod)}
+                onChange={(e) => setMethod(e.target.value as CheckoutMethod)}
                 aria-label="Payment method"
                 row
               >

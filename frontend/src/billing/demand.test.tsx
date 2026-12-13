@@ -26,6 +26,7 @@ const QUOTE: Quote = {
   demandTier: 'BUSY',
   adjustmentPercent: 20,
   demandPercent: 74.6,
+  passNumber: null,
 };
 
 describe('demand pricing', () => {

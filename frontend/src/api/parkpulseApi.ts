@@ -12,6 +12,8 @@ import { demoBackend } from '../demo/demoBackend';
 import { demoBaseQuery } from '../demo/demoBaseQuery';
 import type {
   AdminActivity,
+  BuyPass,
+  MonthlyPass,
   AppNotification,
   BusyHours,
   Forecast,
@@ -77,6 +79,7 @@ export const parkpulseApi = createApi({
   tagTypes: [
     'Activity',
     'Notifications',
+    'Passes',
     'Rates',
     'Reservations',
     'Simulator',
@@ -234,9 +237,37 @@ export const parkpulseApi = createApi({
       invalidatesTags: ['Reservations'],
     }),
     /** startsAt (ISO) prices a later slot at the occupancy forecast for that hour. */
-    getQuote: build.query<Quote, { spaceId: number; minutes: number; startsAt?: string }>({
+    getQuote: build.query<
+      Quote,
+      { spaceId: number; minutes: number; startsAt?: string; plate?: string }
+    >({
       query: (params) => ({ url: '/api/reservations/quote', params }),
+      providesTags: ['Rates', 'Passes'],
+    }),
+    getPassPrice: build.query<{ garageId: number; pricePaise: number }, number>({
+      query: (garageId) => `/api/garages/${garageId}/pass-price`,
       providesTags: ['Rates'],
+    }),
+    getMyPasses: build.query<MonthlyPass[], void>({
+      query: () => '/api/passes/mine',
+      providesTags: ['Passes'],
+    }),
+    /** Simulated checkout, as for bookings. */
+    buyPass: build.mutation<MonthlyPass, BuyPass>({
+      query: (body) => ({ url: '/api/passes', method: 'POST', body }),
+      invalidatesTags: ['Passes'],
+    }),
+    /** Admin only. */
+    updatePassPrice: build.mutation<
+      { garageId: number; pricePaise: number },
+      { garageId: number; pricePaise: number }
+    >({
+      query: ({ garageId, pricePaise }) => ({
+        url: `/api/admin/garages/${garageId}/pass-price`,
+        method: 'PUT',
+        body: { pricePaise },
+      }),
+      invalidatesTags: ['Rates', 'Activity'],
     }),
     /** Simulated checkout: always succeeds, no payment details are sent. */
     pay: build.mutation<Reservation, { id: number; method: PaymentMethod }>({
@@ -295,6 +326,10 @@ export const {
   useReserveMutation,
   useCancelReservationMutation,
   useGetQuoteQuery,
+  useGetPassPriceQuery,
+  useGetMyPassesQuery,
+  useBuyPassMutation,
+  useUpdatePassPriceMutation,
   useGetByCheckInCodeQuery,
   useCheckInMutation,
   usePayMutation,

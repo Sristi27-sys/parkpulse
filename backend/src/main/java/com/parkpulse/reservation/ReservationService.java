@@ -1,5 +1,7 @@
 package com.parkpulse.reservation;
 
+import com.parkpulse.pass.MonthlyPass;
+import com.parkpulse.pass.PassService;
 import com.parkpulse.monitoring.ParkPulseMetrics;
 import com.parkpulse.account.Caller;
 import com.parkpulse.billing.DemandPricingService;
@@ -66,14 +68,16 @@ public class ReservationService {
     private final RateRepository rates;
     private final DemandPricingService demand;
     private final ParkPulseMetrics metrics;
+    private final PassService passes;
     private final Clock clock;
     private final DateTimeFormatter slotFormat;
     private final DateTimeFormatter receiptDate;
 
     public ReservationService(ReservationRepository reservations, SpaceRepository spaces,
             SpaceStatusRecorder recorder, RateRepository rates, DemandPricingService demand, ParkPulseMetrics metrics,
-            Clock clock, AppProperties properties) {
+            PassService passes, Clock clock, AppProperties properties) {
         this.reservations = reservations;
+        this.passes = passes;
         this.metrics = metrics;
         this.demand = demand;
         this.spaces = spaces;
@@ -114,11 +118,15 @@ public class ReservationService {
                 expiresAt,
                 caller == null ? null : caller.userId(),
                 holdNow ? ReservationStatus.ACTIVE : ReservationStatus.SCHEDULED);
-        Quote price = priceOf(space, startsAt, request.minutes());
+        Quote price = priceOf(space, startsAt, request.minutes(), request.plate());
         reservation.setPrice(price.amountPaise());
-        ReservationResponse saved = ReservationResponse.from(reservations.saveAndFlush(reservation));
+        Reservation saved = reservations.saveAndFlush(reservation);
+        if (price.passNumber() != null) {
+            // Covered by a monthly pass: nothing to pay, and the receipt says so.
+            saved.pay(PaymentMethod.PASS, now, receiptNumber(saved, now));
+        }
         metrics.booked(space.getLevel().getGarage().getId(), !holdNow, price.demandTier());
-        return saved;
+        return ReservationResponse.from(saved);
     }
 
     @Transactional(readOnly = true)
@@ -208,22 +216,31 @@ public class ReservationService {
     // ---- pricing and the simulated checkout ---------------------------------------------------
 
     @Transactional(readOnly = true)
-    public Quote quote(Long spaceId, int minutes, @Nullable Instant startsAt) {
+    public Quote quote(Long spaceId, int minutes, @Nullable Instant startsAt, @Nullable String plate) {
         if (minutes < 15 || minutes > 120) {
             throw new FieldValidationException("minutes", "must be between 15 and 120");
         }
         Space space = spaces.findById(spaceId).orElseThrow(() -> new NotFoundException("Space", spaceId));
         Instant now = clock.instant();
-        return priceOf(space, startsAt == null || startsAt.isBefore(now) ? now : startsAt, minutes);
+        return priceOf(space, startsAt == null || startsAt.isBefore(now) ? now : startsAt, minutes,
+                plate == null || plate.isBlank() ? null : plate);
     }
 
     /** The base rate moved by demand when the booking starts; quotes and bookings share this. */
-    private Quote priceOf(Space space, Instant startsAt, int minutes) {
+    private Quote priceOf(Space space, Instant startsAt, int minutes, @Nullable String plate) {
         int base = rateOf(space);
-        Demand d = demand.demandAt(space.getLevel().getGarage().getId(), startsAt);
+        Long garageId = space.getLevel().getGarage().getId();
+        Demand d = demand.demandAt(garageId, startsAt);
         int perHour = Pricing.adjust(base, d.adjustment().percent());
-        return new Quote(space.getId(), space.getType(), minutes, perHour, Pricing.amountFor(perHour, minutes), base,
-                d.adjustment().tier(), d.adjustment().percent(), d.percent());
+        String pass = plate == null ? null
+                : passes.covering(garageId, plate, startsAt).map(MonthlyPass::passNumber).orElse(null);
+        return new Quote(space.getId(), space.getType(), minutes, perHour,
+                pass == null ? Pricing.amountFor(perHour, minutes) : 0, base, d.adjustment().tier(),
+                d.adjustment().percent(), d.percent(), pass);
+    }
+
+    private String receiptNumber(Reservation reservation, Instant at) {
+        return "PP-" + receiptDate.format(at) + "-" + String.format("%06d", reservation.getId());
     }
 
     /**
@@ -234,9 +251,11 @@ public class ReservationService {
     public ReservationResponse pay(Long reservationId, PaymentMethod method, @Nullable Caller caller) {
         Reservation reservation = find(reservationId);
         checkCanManage(reservation, caller, "pay for");
+        if (method == PaymentMethod.PASS) {
+            throw new FieldValidationException("method", "must be UPI, CARD or WALLET");
+        }
         Instant now = clock.instant();
-        String receipt = "PP-" + receiptDate.format(now) + "-" + String.format("%06d", reservation.getId());
-        reservation.pay(method, now, receipt);
+        reservation.pay(method, now, receiptNumber(reservation, now));
         metrics.paid(reservation.getSpace().getLevel().getGarage().getId(), method, reservation.getAmountPaise());
         return ReservationResponse.from(reservation);
     }

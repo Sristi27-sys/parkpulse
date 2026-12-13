@@ -14,7 +14,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class AdminActivityLog {
 
-    public enum Action { RATES, DEMAND_PRICING, SIMULATOR }
+    public enum Action { RATES, DEMAND_PRICING, SIMULATOR, PASS_PRICE }
 
     @Schema(description = "One change an admin made")
     public record Entry(long id, Instant at, String actor, @Nullable Long garageId, @Nullable String garageName,
