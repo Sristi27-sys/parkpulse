@@ -271,7 +271,7 @@ STOMP endpoint `/ws` (native WebSocket): `/topic/levels/{levelId}/spaces` and `/
 
 ## Testing
 
-389 automated tests in all, run in CI before every deploy:
+389 automated tests in all. GitHub Actions runs them on every push that changes the backend or frontend:
 
 ```bash
 cd backend && ./mvnw verify     # 215 tests: 133 unit + @WebMvcTest, then 82 integration tests on PostgreSQL
